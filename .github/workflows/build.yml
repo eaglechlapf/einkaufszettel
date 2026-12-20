@@ -55,12 +55,9 @@ jobs:
           load: true
           tags: einkaufszettel:scan
       - name: Sicherheitsscan (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: einkaufszettel:scan
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '1'
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed --no-progress einkaufszettel:scan
       - uses: docker/build-push-action@v6
         with:
           context: server
