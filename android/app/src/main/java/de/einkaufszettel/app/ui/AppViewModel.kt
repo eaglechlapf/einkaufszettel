@@ -1,0 +1,354 @@
+package de.einkaufszettel.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import de.einkaufszettel.app.EinkaufszettelApp
+import de.einkaufszettel.app.data.ApiException
+import de.einkaufszettel.app.data.AppJson
+import de.einkaufszettel.app.data.Invitation
+import de.einkaufszettel.app.data.Item
+import de.einkaufszettel.app.data.LiveUpdates
+import de.einkaufszettel.app.data.PendingInvitation
+import de.einkaufszettel.app.data.ShoppingList
+import de.einkaufszettel.app.data.User
+import de.einkaufszettel.app.data.normalizeServerUrl
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+sealed interface AuthState {
+    data object Loading : AuthState
+    data class LoggedOut(val serverUrl: String) : AuthState
+    data class LoggedIn(val user: User) : AuthState
+}
+
+sealed interface Screen {
+    data object Lists : Screen
+    data class ListDetail(val listId: Long) : Screen
+    data object Invitations : Screen
+    data object Account : Screen
+}
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val container = app as EinkaufszettelApp
+    private val api = container.api
+    private val store = container.sessionStore
+    private val live = LiveUpdates(api, viewModelScope)
+
+    private val _auth = MutableStateFlow<AuthState>(AuthState.Loading)
+    val auth: StateFlow<AuthState> = _auth.asStateFlow()
+
+    private val _stack = MutableStateFlow<List<Screen>>(listOf(Screen.Lists))
+    val stack: StateFlow<List<Screen>> = _stack.asStateFlow()
+
+    private val _lists = MutableStateFlow<List<ShoppingList>>(emptyList())
+    val lists: StateFlow<List<ShoppingList>> = _lists.asStateFlow()
+
+    private val _current = MutableStateFlow<ShoppingList?>(null)
+    val current: StateFlow<ShoppingList?> = _current.asStateFlow()
+
+    private val _invitations = MutableStateFlow<List<Invitation>>(emptyList())
+    val invitations: StateFlow<List<Invitation>> = _invitations.asStateFlow()
+
+    private val _pending = MutableStateFlow<List<PendingInvitation>>(emptyList())
+    val pending: StateFlow<List<PendingInvitation>> = _pending.asStateFlow()
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages
+
+    val serverUrl: String get() = api.baseUrl
+
+    init {
+        viewModelScope.launch {
+            val s = store.load()
+            api.baseUrl = s.serverUrl
+            api.token = s.token
+            val user = s.userJson?.let { runCatching { AppJson.decodeFromString(User.serializer(), it) }.getOrNull() }
+            if (s.token != null && user != null) {
+                _auth.value = AuthState.LoggedIn(user)
+                onLoggedIn()
+            } else {
+                _auth.value = AuthState.LoggedOut(s.serverUrl)
+            }
+        }
+        viewModelScope.launch {
+            live.events.collect { ev ->
+                when (ev.type) {
+                    "unauthorized" -> sessionExpired()
+                    "invitations" -> refreshInvitations()
+                    "lists" -> { refreshLists(); currentId()?.let { refreshCurrent(it) } }
+                    "list" -> {
+                        refreshLists()
+                        if (ev.listId != null && ev.listId == currentId()) refreshCurrent(ev.listId)
+                    }
+                    "resync" -> refreshAll()
+                }
+            }
+        }
+    }
+
+    private fun currentId(): Long? = (_stack.value.lastOrNull() as? Screen.ListDetail)?.listId
+
+    // ---------- lifecycle ----------
+    private var foreground = false
+    fun onForeground() {
+        foreground = true
+        if (_auth.value is AuthState.LoggedIn) {
+            live.start()
+            refreshAll()
+        }
+    }
+
+    fun onBackground() {
+        foreground = false
+        live.stop()
+    }
+
+    private fun onLoggedIn() {
+        if (foreground) live.start()
+        refreshAll()
+        viewModelScope.launch {
+            // keep display name / admin flag fresh
+            runCatching { api.me() }.onSuccess {
+                _auth.value = AuthState.LoggedIn(it)
+                store.saveUser(it)
+            }.onFailure { if (it is ApiException && it.status == 401) sessionExpired() }
+        }
+    }
+
+    private suspend fun sessionExpired() {
+        live.stop()
+        api.token = null
+        store.clearToken()
+        _auth.value = AuthState.LoggedOut(api.baseUrl)
+        _stack.value = listOf(Screen.Lists)
+        _messages.tryEmit("Bitte erneut anmelden")
+    }
+
+    // ---------- helpers ----------
+    private fun launchSafe(block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: ApiException) {
+            if (e.status == 401 && api.token != null) sessionExpired() else _messages.tryEmit(e.message ?: "Fehler")
+        }
+    }
+
+    fun refreshAll() {
+        launchSafe {
+            _refreshing.value = true
+            try {
+                refreshListsNow()
+                refreshInvitationsNow()
+                currentId()?.let { _current.value = api.list(it) }
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
+
+    private suspend fun refreshListsNow() { _lists.value = api.lists() }
+    private suspend fun refreshInvitationsNow() { _invitations.value = api.invitations() }
+    private fun refreshLists() = launchSafe { refreshListsNow() }
+    private fun refreshInvitations() = launchSafe { refreshInvitationsNow() }
+    private fun refreshCurrent(id: Long) = launchSafe {
+        try {
+            _current.value = api.list(id)
+        } catch (e: ApiException) {
+            if (e.status == 404) {
+                _messages.tryEmit("Diese Liste ist nicht mehr verfügbar")
+                back()
+            } else throw e
+        }
+    }
+
+    // ---------- navigation ----------
+    fun open(screen: Screen) {
+        if (screen is Screen.ListDetail) {
+            _current.value = _lists.value.firstOrNull { it.id == screen.listId }
+            refreshCurrent(screen.listId)
+        }
+        if (screen is Screen.Invitations) refreshInvitations()
+        _stack.update { if (screen == Screen.Lists) listOf(Screen.Lists) else it + screen }
+    }
+
+    /** @return false when there is nothing to go back to */
+    fun back(): Boolean {
+        if (_stack.value.size <= 1) return false
+        _stack.update { it.dropLast(1) }
+        return true
+    }
+
+    // ---------- auth ----------
+    fun authenticate(serverInput: String, username: String, password: String, register: Boolean, displayName: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            val url = normalizeServerUrl(serverInput)
+            if (url.isBlank()) { onError("Bitte Server-Adresse eingeben"); return@launch }
+            api.baseUrl = url
+            api.token = null
+            try {
+                val res = if (register) api.register(username.trim(), password, displayName.trim())
+                else api.login(username.trim(), password)
+                api.token = res.token
+                store.save(url, res.token, res.user)
+                _stack.value = listOf(Screen.Lists)
+                _auth.value = AuthState.LoggedIn(res.user)
+                onLoggedIn()
+            } catch (e: ApiException) {
+                onError(e.message ?: "Fehler")
+            }
+        }
+    }
+
+    suspend fun checkServer(serverInput: String): Result<Pair<String, Boolean>> {
+        val url = normalizeServerUrl(serverInput)
+        val previous = api.baseUrl
+        api.baseUrl = url
+        return try {
+            val cfg = api.config()
+            Result.success(cfg.instanceName to cfg.registrationOpen)
+        } catch (e: ApiException) {
+            api.baseUrl = previous
+            Result.failure(e)
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            runCatching { api.logout() }
+            live.stop()
+            api.token = null
+            store.clearToken()
+            _lists.value = emptyList()
+            _current.value = null
+            _invitations.value = emptyList()
+            _stack.value = listOf(Screen.Lists)
+            _auth.value = AuthState.LoggedOut(api.baseUrl)
+        }
+    }
+
+    fun updateDisplayName(name: String) = launchSafe {
+        val u = api.updateDisplayName(name)
+        _auth.value = AuthState.LoggedIn(u)
+        store.saveUser(u)
+        _messages.tryEmit("Gespeichert")
+    }
+
+    fun changePassword(current: String, new: String, onDone: () -> Unit) = launchSafe {
+        api.changePassword(current, new)
+        _messages.tryEmit("Passwort geändert, andere Geräte wurden abgemeldet")
+        onDone()
+    }
+
+    // ---------- lists ----------
+    fun createList(name: String) = launchSafe {
+        val l = api.createList(name)
+        refreshListsNow()
+        open(Screen.ListDetail(l.id))
+    }
+
+    fun renameList(id: Long, name: String) = launchSafe {
+        api.renameList(id, name)
+        refreshListsNow()
+        _current.value = api.list(id)
+    }
+
+    fun deleteList(id: Long) = launchSafe {
+        api.deleteList(id)
+        back()
+        refreshListsNow()
+    }
+
+    fun leaveList(id: Long) = launchSafe {
+        api.leaveList(id)
+        back()
+        refreshListsNow()
+    }
+
+    fun clearChecked(id: Long) = launchSafe {
+        api.clearChecked(id)
+        _current.value = api.list(id)
+    }
+
+    // ---------- items ----------
+    fun addItem(listId: Long, name: String, spec: String) = launchSafe {
+        api.addItem(listId, name.trim(), spec.trim())
+        _current.value = api.list(listId)
+    }
+
+    fun toggle(item: Item) {
+        // optimistic update for a snappy UI
+        _current.update { list ->
+            list?.copy(items = list.items.map {
+                if (it.id == item.id) it.copy(checked = !item.checked, checkedAt = Instant.now().toString()) else it
+            })
+        }
+        launchSafe {
+            try {
+                api.setChecked(item.id, !item.checked)
+            } finally {
+                _current.value = api.list(item.listId)
+            }
+        }
+    }
+
+    fun editItem(item: Item, name: String, spec: String) = launchSafe {
+        api.editItem(item.id, name.trim(), spec.trim())
+        _current.value = api.list(item.listId)
+    }
+
+    fun deleteItem(item: Item) = launchSafe {
+        api.deleteItem(item.id)
+        _current.value = api.list(item.listId)
+    }
+
+    // ---------- sharing ----------
+    fun loadPending(listId: Long) = launchSafe { _pending.value = api.pendingInvitations(listId) }
+
+    fun invite(listId: Long, username: String, onResult: (String?) -> Unit) = viewModelScope.launch {
+        try {
+            val inv = api.invite(listId, username.trim())
+            _pending.value = api.pendingInvitations(listId)
+            _messages.tryEmit("${inv.invitee.displayName} wurde eingeladen")
+            onResult(null)
+        } catch (e: ApiException) {
+            onResult(e.message)
+        }
+    }
+
+    fun cancelInvitation(listId: Long, invId: Long) = launchSafe {
+        api.cancelInvitation(listId, invId)
+        _pending.value = api.pendingInvitations(listId)
+    }
+
+    fun removeMember(listId: Long, userId: Long) = launchSafe {
+        api.removeMember(listId, userId)
+        _current.value = api.list(listId)
+    }
+
+    fun accept(inv: Invitation) = launchSafe {
+        val l = api.accept(inv.id)
+        refreshInvitationsNow()
+        refreshListsNow()
+        _stack.value = listOf(Screen.Lists)
+        open(Screen.ListDetail(l.id))
+    }
+
+    fun decline(inv: Invitation) = launchSafe {
+        api.decline(inv.id)
+        refreshInvitationsNow()
+    }
+
+    override fun onCleared() {
+        live.stop()
+    }
+}

@@ -1,0 +1,43 @@
+import http from 'node:http';
+import { openDatabase, setSetting } from './db.js';
+import { hashPassword } from './auth.js';
+import { createApp } from './app.js';
+import { Realtime } from './realtime.js';
+
+const PORT = Number(process.env.PORT || 8080);
+const DB_PATH = process.env.DB_PATH || './data/einkaufszettel.db';
+
+const db = openDatabase(DB_PATH);
+
+// Optional: create or reset an admin account from the environment on start.
+const { ADMIN_USERNAME, ADMIN_PASSWORD } = process.env;
+if (ADMIN_USERNAME && ADMIN_PASSWORD) {
+  const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
+  if (!existing) {
+    db.prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)')
+      .run(ADMIN_USERNAME, ADMIN_USERNAME, hashPassword(ADMIN_PASSWORD));
+    console.log(`Admin-Konto „${ADMIN_USERNAME}“ angelegt.`);
+  } else {
+    db.prepare('UPDATE users SET is_admin = 1, disabled = 0 WHERE id = ?').run(existing.id);
+  }
+}
+if (process.env.REGISTRATION_OPEN !== undefined) {
+  setSetting(db, 'registration_open', process.env.REGISTRATION_OPEN === 'true');
+}
+if (process.env.INSTANCE_NAME) setSetting(db, 'instance_name', process.env.INSTANCE_NAME);
+
+const realtime = new Realtime(db);
+const app = createApp({ db, realtime });
+const server = http.createServer(app);
+realtime.attach(server);
+
+server.listen(PORT, () => console.log(`Einkaufszettel läuft auf Port ${PORT} (Datenbank: ${DB_PATH})`));
+
+function shutdown() {
+  console.log('Beende …');
+  realtime.close();
+  server.close(() => { db.close(); process.exit(0); });
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

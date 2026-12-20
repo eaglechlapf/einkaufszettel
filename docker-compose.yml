@@ -1,0 +1,21 @@
+services:
+  einkaufszettel:
+    build: ./server
+    # Alternativ ein fertiges Image verwenden, z. B.:
+    # image: ghcr.io/<dein-github-name>/einkaufszettel:latest
+    container_name: einkaufszettel
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      # Name, der in Web und App angezeigt wird
+      INSTANCE_NAME: "Einkaufszettel"
+      # Optional: Admin-Konto beim Start anlegen (sonst wird der erste registrierte Benutzer Admin)
+      # ADMIN_USERNAME: "admin"
+      # ADMIN_PASSWORD: "bitte-aendern"
+      # Selbstregistrierung erlauben? (kann auch im Admin-Bereich umgestellt werden)
+      # REGISTRATION_OPEN: "false"
+      # Hinter einem Reverse Proxy (Traefik, Caddy, nginx) auf "true" setzen
+      TRUST_PROXY: "false"

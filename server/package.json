@@ -1,0 +1,16 @@
+{
+  "name": "einkaufszettel-server",
+  "version": "1.0.0",
+  "description": "Selbst gehostete Einkaufslisten-App (Server, API, Web-Oberfläche)",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "ws": "^8.18.0"
+  }
+}
