@@ -1,5 +1,5 @@
 // Einkaufszettel – Web-Oberfläche (ohne Build-Schritt)
-import { emojiFor, CATALOG } from './catalog.js';
+import { iconHtml, CATALOG } from './catalog.js';
 
 const $app = document.getElementById('app');
 const state = {
@@ -237,7 +237,7 @@ async function viewList(listId) {
   function tile(i) {
     return `<div class="tile ${i.checked ? 'done' : ''}" role="button" tabindex="0" data-id="${i.id}" title="${i.checked ? 'Wieder auf die Liste' : 'Abhaken'}">
       <button class="edit" data-edit="${i.id}" aria-label="Bearbeiten">✎</button>
-      <span class="emoji">${emojiFor(i.name)}</span>
+      <span class="pic">${iconHtml(i.name)}</span>
       <span class="label">${esc(i.name)}</span>
       ${i.spec ? `<span class="spec">${esc(i.spec)}</span>` : ''}
     </div>`;
@@ -259,9 +259,10 @@ async function viewList(listId) {
     const qv = nameInput.value.trim().toLowerCase();
     if (!qv) { sugg.innerHTML = ''; return; }
     const openNames = new Set(list.items.filter((i) => !i.checked).map((i) => i.name.toLowerCase()));
+    const fold = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const names = [...new Set([...list.items.filter((i) => i.checked).map((i) => i.name), ...CATALOG.map((c) => c.name)])]
-      .filter((n) => n.toLowerCase().includes(qv) && !openNames.has(n.toLowerCase())).slice(0, 8);
-    sugg.innerHTML = names.map((n) => `<button type="button" class="chip" data-sugg="${esc(n)}">${emojiFor(n)} ${esc(n)}</button>`).join('');
+      .filter((n) => fold(n).includes(fold(qv)) && !openNames.has(n.toLowerCase())).slice(0, 8);
+    sugg.innerHTML = names.map((n) => `<button type="button" class="chip" data-sugg="${esc(n)}"><span class="chip-pic">${iconHtml(n)}</span>${esc(n)}</button>`).join('');
   }
 
   async function load() {
@@ -312,7 +313,7 @@ async function viewList(listId) {
   }
 
   function editItem(item) {
-    const dlg = dialog(`<form method="dialog"><div class="dlg-body stack"><h2>${emojiFor(item.name)} Artikel bearbeiten</h2>
+    const dlg = dialog(`<form method="dialog"><div class="dlg-body stack"><h2 class="row"><span class="chip-pic big">${iconHtml(item.name)}</span>Artikel bearbeiten</h2>
       <label class="field"><span>Artikel</span><input type="text" name="name" value="${esc(item.name)}" required maxlength="100"></label>
       <label class="field"><span>Menge / Info</span><input type="text" name="spec" value="${esc(item.spec)}" maxlength="100"></label></div>
       <div class="dlg-actions"><button type="button" class="btn danger" data-del>Löschen</button><span class="spacer"></span>

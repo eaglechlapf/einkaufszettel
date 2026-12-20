@@ -3,7 +3,14 @@ package de.einkaufszettel.app.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -221,7 +227,7 @@ private fun ItemTile(item: Item, modifier: Modifier, onClick: () -> Unit, onLong
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(Catalog.emojiFor(item.name), fontSize = 30.sp)
+        ItemPicture(item.name, done = item.checked, modifier = Modifier.fillMaxWidth(0.56f))
         Spacer(Modifier.height(4.dp))
         Text(item.name, color = fg, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2,
             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
@@ -229,6 +235,30 @@ private fun ItemTile(item: Item, modifier: Modifier, onClick: () -> Unit, onLong
             Text(item.spec, color = fg.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+/** Artikelbild auf einem hellen Kreis; unbekannte Artikel bekommen ein Einkaufswagen-Emoji. */
+@Composable
+private fun ItemPicture(name: String, done: Boolean, modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val bg = when {
+        !done -> Color(0xFFEFE7DF)
+        dark -> Color(0xFF3A423C)
+        else -> Color(0xFFF7F4F0)
+    }
+    Box(modifier.aspectRatio(1f).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+        ItemIcon(name, Modifier.fillMaxSize(0.8f))
+    }
+}
+
+@Composable
+private fun ItemIcon(name: String, modifier: Modifier = Modifier) {
+    val res = remember(name) { Catalog.iconRes(name) }
+    if (res != null) {
+        Image(painterResource(res), contentDescription = null, modifier = modifier)
+    } else {
+        Box(modifier, contentAlignment = Alignment.Center) { Text("🛒", fontSize = 20.sp) }
     }
 }
 
@@ -251,7 +281,11 @@ private fun AddBar(vm: AppViewModel, list: ShoppingList) {
             AnimatedVisibility(suggestions.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                     items(suggestions) { s ->
-                        SuggestionChip(onClick = { submit(s) }, label = { Text("${Catalog.emojiFor(s)} $s") })
+                        SuggestionChip(
+                            onClick = { submit(s) },
+                            icon = { ItemIcon(s, Modifier.size(20.dp)) },
+                            label = { Text(s) },
+                        )
                     }
                 }
             }
@@ -297,7 +331,7 @@ private fun EditItemDialog(item: Item, onDismiss: () -> Unit, vm: AppViewModel) 
     var spec by remember { mutableStateOf(item.spec) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Text(Catalog.emojiFor(name), fontSize = 32.sp) },
+        icon = { ItemPicture(name, done = false, modifier = Modifier.size(56.dp)) },
         title = { Text("Artikel bearbeiten") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

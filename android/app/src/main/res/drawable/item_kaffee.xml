@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Automatisch erzeugt von tools/icons/build.py – nicht von Hand ändern -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M12,24h32v18c0,8 -6,14 -14,14h-4c-8,0 -14,-6 -14,-14Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M44,28h4c4,0 6,3 6,6s-2,6 -6,6h-4" android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M12,24h32v5h-32Z" android:fillColor="#FF6B4226" />
+    <path android:pathData="M10,56h36a2,2 0 0,1 2,2v0a2,2 0 0,1 -2,2h-36a2,2 0 0,1 -2,-2v0a2,2 0 0,1 2,-2Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M22,8c-3,4 3,6 0,10M32,8c-3,4 3,6 0,10" android:strokeColor="#FF9AA5B1" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M36,24h8v18c0,8 -6,14 -14,14h-4c10,-2 10,-10 10,-14Z" android:fillColor="#1A000000" />
+</vector>

@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""
+Erzeugt aus icons.py und dem Katalog unten:
+  server/public/icons/<name>.svg          Bilder für die Website
+  server/public/catalog.js                Katalog + Zuordnung Artikel → Bild (Website)
+  android/app/src/main/res/drawable/item_<name>.xml   Vektorbilder für Android
+  android/app/src/main/java/de/einkaufszettel/app/Catalog.kt   Katalog (Android)
+
+Aufruf aus dem Projektordner: python3 tools/icons/build.py
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+from icons import ICONS  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+
+# Zusätzliche Suchbegriffe (Schweizer Bezeichnungen) für vorhandene Bilder
+EXTRA_KEYWORDS = {
+    'sahne': ['rahm', 'halbrahm', 'vollrahm', 'kaffeerahm', 'doppelrahm', 'sauerrahm', 'saucenhalbrahm'],
+    'haehnchen': ['poulet', 'pouletbrust', 'pouletschenkel', 'trute', 'trutenbrust'],
+    'hackfleisch': ['gehacktes', 'hackfleisch'],
+    'fleisch': ['geschnetzeltes', 'kotelett', 'plätzli', 'entrecote', 'voressen'],
+    'schinken': ['bündnerfleisch', 'buendnerfleisch', 'trockenfleisch', 'rohschinken', 'hinterschinken', 'mostbröckli'],
+    'wurst': ['bratwurst', 'kalbsbratwurst', 'wienerli', 'salsiz', 'salami'],
+    'broetchen': ['weggli', 'bürli', 'buerli', 'mutschli', 'silserli', 'tessinerbrot'],
+    'brot': ['ruchbrot', 'halbweissbrot', 'bauernbrot', 'weissbrot', 'pfünderli'],
+    'kartoffel': ['härdöpfel', 'haerdoepfel', 'rösti', 'roesti', 'gschwellti'],
+    'salat': ['nüsslisalat', 'nuesslisalat', 'nüssler', 'kopfsalat', 'lollo', 'chicorée', 'federkohl'],
+    'muesli': ['müesli', 'birchermüesli', 'bircher'],
+    'saft': ['süssmost', 'suessmost', 'most', 'apfelschorle', 'orangensaft'],
+    'wasser': ['mineral', 'mineralwasser', 'sprudel'],
+    'muellbeutel': ['abfallsack', 'abfallsäcke', 'gebührensack', 'kehrichtsack', 'gebührensäcke'],
+    'spuelmittel': ['abwaschmittel', 'geschirrspülmittel', 'abwaschtabs', 'allzweckreiniger'],
+    'kuechenrolle': ['haushaltpapier', 'haushaltrolle'],
+    'kaffee': ['kafi', 'kaffeebohnen', 'kaffeekapseln'],
+    'eis': ['glace', 'glacé', 'rahmglace', 'cornet'],
+    'chili': ['peperoncini', 'chilischote'],
+    'paprika': ['peperoni'],
+    'kaese': ['gruyère', 'gruyere', 'appenzeller', 'tilsiter', 'sbrinz', 'vacherin', 'tête de moine', 'reibkäse', 'hobelkäse', 'mozzarella'],
+    'kuchen': ['wähe', 'waehe', 'kuchen', 'torte', 'cremeschnitte', 'nussgipfel'],
+    'kekse': ['guetzli', 'biskuits', 'mailänderli', 'brunsli', 'chräbeli', 'läckerli'],
+    'schokolade': ['schoggi', 'schokolade', 'branches', 'schoggistängeli'],
+    'senf': ['mayonnaise', 'mayo', 'senf', 'thomy'],
+    'tomatensosse': ['tomatensauce', 'tomatenpüree', 'pelati'],
+    'nudeln': ['teigwaren', 'hörnli', 'hoernli', 'spätzli', 'spaetzli', 'älplermagronen', 'magronen', 'nudeln'],
+    'pfeffer': ['gewürzsalz', 'bouillon', 'streuwürze'],
+    'butter': ['vorzugsbutter', 'kochbutter', 'margarine'],
+    'milch': ['vollmilch', 'drink', 'milchdrink', 'past', 'uht'],
+    'joghurt': ['jogurt', 'jogurt nature', 'birchermüesli-jogurt'],
+    'katzenfutter': ['katzenfutter', 'katzenstreu'],
+    'tiefkuehl': ['pommes frites', 'fischstäbli', 'tiefgekühlt'],
+}
+
+# Schweizer Katalog: Vorschläge beim Tippen (Anzeigename, Bild)
+CATALOG = [
+    # Früchte
+    ('Äpfel', 'apfel'), ('Bananen', 'banane'), ('Birnen', 'birne'), ('Orangen', 'orange'), ('Mandarinen', 'orange'),
+    ('Zitronen', 'zitrone'), ('Trauben', 'trauben'), ('Erdbeeren', 'erdbeere'), ('Kirschen', 'kirschen'),
+    ('Aprikosen', 'pfirsich'), ('Pfirsiche', 'pfirsich'), ('Ananas', 'ananas'), ('Wassermelone', 'melone'),
+    ('Kiwi', 'kiwi'), ('Avocado', 'avocado'),
+    # Gemüse
+    ('Tomaten', 'tomate'), ('Cherrytomaten', 'tomate'), ('Gurke', 'gurke'), ('Zucchetti', 'gurke'),
+    ('Rüebli', 'karotte'), ('Kartoffeln', 'kartoffel'), ('Zwiebeln', 'zwiebel'), ('Knoblauch', 'knoblauch'),
+    ('Peperoni', 'paprika'), ('Kopfsalat', 'salat'), ('Nüsslisalat', 'salat'), ('Spinat', 'salat'),
+    ('Broccoli', 'brokkoli'), ('Blumenkohl', 'brokkoli'), ('Mais', 'mais'), ('Champignons', 'pilze'),
+    ('Chili', 'chili'), ('Lauch', 'lauch'), ('Fenchel', 'lauch'), ('Randen', 'randen'), ('Ingwer', 'kartoffel'),
+    # Brot & Backwaren
+    ('Brot', 'brot'), ('Ruchbrot', 'brot'), ('Zopf', 'zopf'), ('Weggli', 'broetchen'), ('Bürli', 'broetchen'),
+    ('Gipfeli', 'gipfeli'), ('Baguette', 'baguette'), ('Toastbrot', 'toast'), ('Laugenbrezel', 'brezel'),
+    ('Guetzli', 'kekse'), ('Wähe', 'kuchen'),
+    # Milchprodukte & Eier
+    ('Milch', 'milch'), ('Halbrahm', 'sahne'), ('Vollrahm', 'sahne'), ('Kaffeerahm', 'sahne'), ('Butter', 'butter'),
+    ('Käse', 'kaese'), ('Gruyère', 'kaese'), ('Emmentaler', 'kaese'), ('Appenzeller', 'kaese'),
+    ('Raclettekäse', 'fondue'), ('Fondue', 'fondue'), ('Mozzarella', 'kaese'), ('Reibkäse', 'kaese'),
+    ('Jogurt', 'joghurt'), ('Quark', 'quark'), ('Hüttenkäse', 'quark'), ('Eier', 'eier'),
+    # Fleisch, Fisch & Vegi
+    ('Cervelat', 'cervelat'), ('Bratwurst', 'wurst'), ('Wienerli', 'wurst'), ('Landjäger', 'cervelat'),
+    ('Salami', 'wurst'), ('Schinken', 'schinken'), ('Bündnerfleisch', 'schinken'), ('Speck', 'schinken'),
+    ('Poulet', 'haehnchen'), ('Geschnetzeltes', 'fleisch'), ('Gehacktes', 'hackfleisch'), ('Steak', 'fleisch'),
+    ('Fisch', 'fisch'), ('Lachs', 'fisch'), ('Crevetten', 'fisch'), ('Tofu', 'tofu'),
+    # Vorrat
+    ('Teigwaren', 'nudeln'), ('Spaghetti', 'nudeln'), ('Hörnli', 'nudeln'), ('Spätzli', 'nudeln'), ('Reis', 'reis'),
+    ('Mehl', 'mehl'), ('Zucker', 'zucker'), ('Salz', 'salz'), ('Pfeffer', 'pfeffer'), ('Bouillon', 'pfeffer'),
+    ('Öl', 'oel'), ('Olivenöl', 'olivenoel'), ('Essig', 'essig'), ('Honig', 'honig'), ('Konfitüre', 'marmelade'),
+    ('Pesto', 'pesto'), ('Tomatensauce', 'tomatensosse'), ('Pelati', 'tomatensosse'), ('Ketchup', 'ketchup'),
+    ('Senf', 'senf'), ('Mayonnaise', 'senf'), ('Müesli', 'muesli'), ('Birchermüesli', 'muesli'),
+    ('Cornflakes', 'cornflakes'), ('Haferflocken', 'haferflocken'), ('Kaffee', 'kaffee'), ('Tee', 'tee'),
+    ('Kakaopulver', 'kakao'), ('Schoggi', 'schokolade'), ('Chips', 'chips'), ('Nüsse', 'nuesse'),
+    # Tiefkühl
+    ('Glace', 'eis'), ('Tiefkühlpizza', 'pizza'), ('Pommes Frites', 'tiefkuehl'), ('Fischstäbli', 'tiefkuehl'),
+    # Getränke
+    ('Mineralwasser', 'wasser'), ('Süssmost', 'saft'), ('Orangensaft', 'saft'), ('Eistee', 'cola'),
+    ('Cola', 'cola'), ('Bier', 'bier'), ('Rotwein', 'wein'), ('Weisswein', 'wein'), ('Prosecco', 'sekt'),
+    # Haushalt & Drogerie
+    ('WC-Papier', 'toilettenpapier'), ('Haushaltpapier', 'kuechenrolle'), ('Taschentücher', 'taschentuecher'),
+    ('Abwaschmittel', 'spuelmittel'), ('Schwämme', 'schwamm'), ('Waschmittel', 'waschmittel'),
+    ('Abfallsäcke', 'muellbeutel'), ('Gebührensäcke', 'muellbeutel'), ('Zahnpasta', 'zahnpasta'),
+    ('Zahnbürste', 'zahnbuerste'), ('Shampoo', 'shampoo'), ('Duschgel', 'duschgel'), ('Seife', 'seife'),
+    ('Deo', 'deo'), ('Windeln', 'windeln'), ('Batterien', 'batterien'), ('Katzenfutter', 'katzenfutter'),
+    ('Hundefutter', 'hundefutter'), ('Blumen', 'blumen'),
+]
+
+
+def norm(s):
+    import unicodedata
+    s = s.lower().replace('ß', 'ss')
+    s = unicodedata.normalize('NFD', s)
+    return ''.join(c for c in s if unicodedata.category(c) != 'Mn').strip()
+
+
+def hex_svg(color):
+    return color
+
+
+def hex_android(color, op):
+    c = color.lstrip('#')
+    a = int(round(op * 255))
+    return f'#{a:02X}{c.upper()}'
+
+
+def to_svg(shapes):
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">']
+    for s in shapes:
+        op = f' opacity="{s["op"]:g}"' if s.get('op', 1) < 1 else ''
+        if 'stroke' in s:
+            parts.append(f'<path d="{s["d"]}" fill="none" stroke="{s["stroke"]}" stroke-width="{s["sw"]:g}" '
+                         f'stroke-linecap="round" stroke-linejoin="round"{op}/>')
+        else:
+            parts.append(f'<path d="{s["d"]}" fill="{s["fill"]}"{op}/>')
+    parts.append('</svg>')
+    return ''.join(parts)
+
+
+def to_vector(shapes):
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           '<!-- Automatisch erzeugt von tools/icons/build.py – nicht von Hand ändern -->',
+           '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+           '    android:width="64dp" android:height="64dp"',
+           '    android:viewportWidth="64" android:viewportHeight="64">']
+    for s in shapes:
+        op = s.get('op', 1)
+        if 'stroke' in s:
+            out.append(f'    <path android:pathData="{s["d"]}" android:strokeColor="{hex_android(s["stroke"], op)}" '
+                       f'android:strokeWidth="{s["sw"]:g}" android:strokeLineCap="round" android:strokeLineJoin="round" />')
+        else:
+            out.append(f'    <path android:pathData="{s["d"]}" android:fillColor="{hex_android(s["fill"], op)}" />')
+    out.append('</vector>')
+    return '\n'.join(out) + '\n'
+
+
+def keyword_index():
+    """Suchbegriff → Bild. Längere Begriffe zuerst, damit 'olivenöl' vor 'öl' greift."""
+    idx = {}
+    for key, ic in ICONS.items():
+        for k in ic['keywords'] + EXTRA_KEYWORDS.get(key, []):
+            idx.setdefault(norm(k), key)
+    for name, key in CATALOG:
+        idx[norm(name)] = key
+    return sorted(idx.items(), key=lambda kv: -len(kv[0]))
+
+
+def main():
+    for _, key in CATALOG:
+        assert key in ICONS, f'Bild fehlt: {key}'
+
+    web_dir = os.path.join(ROOT, 'server', 'public', 'icons')
+    drawable = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable')
+    os.makedirs(web_dir, exist_ok=True)
+    for fn in os.listdir(web_dir):
+        if fn.endswith('.svg'):
+            os.remove(os.path.join(web_dir, fn))
+    for fn in os.listdir(drawable):
+        if fn.startswith('item_'):
+            os.remove(os.path.join(drawable, fn))
+
+    for key, ic in ICONS.items():
+        with open(os.path.join(web_dir, f'{key}.svg'), 'w') as fh:
+            fh.write(to_svg(ic['shapes']))
+        with open(os.path.join(drawable, f'item_{key}.xml'), 'w') as fh:
+            fh.write(to_vector(ic['shapes']))
+
+    index = keyword_index()
+
+    # ---- Website
+    js = f"""// Automatisch erzeugt von tools/icons/build.py – nicht von Hand ändern.
+// Schweizer Artikelkatalog: Vorschläge beim Tippen und passende Bilder für die Kacheln.
+// Die Android-App nutzt dieselben Daten (Catalog.kt).
+export const CATALOG = {json.dumps([{'name': n, 'icon': k} for n, k in CATALOG], ensure_ascii=False)};
+
+const KEYWORDS = {json.dumps(index, ensure_ascii=False)};
+
+const norm = (s) => String(s).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim();
+
+/** Name des Bildes (ohne Endung) für einen Artikel oder null */
+export function iconFor(name) {{
+  const n = norm(name);
+  if (!n) return null;
+  for (const [k, icon] of KEYWORDS) if (k === n) return icon;
+  for (const [k, icon] of KEYWORDS) if (k.length >= 3 && n.includes(k)) return icon;
+  return null;
+}}
+
+/** HTML für das Kachelbild: SVG aus /icons, sonst ein Einkaufswagen-Emoji */
+export function iconHtml(name) {{
+  const icon = iconFor(name);
+  return icon ? `<img class="icon" src="/icons/${{icon}}.svg" alt="" draggable="false">` : '<span class="emoji">🛒</span>';
+}}
+"""
+    with open(os.path.join(ROOT, 'server', 'public', 'catalog.js'), 'w') as fh:
+        fh.write(js)
+
+    # ---- Android
+    kt_items = ',\n'.join(f'        "{n}" to "{k}"' for n, k in CATALOG)
+    kt_kw = ',\n'.join(f'        "{k}" to "{v}"' for k, v in index)
+    kt_res = '\n'.join(f'        "{k}" -> R.drawable.item_{k}' for k in ICONS)
+    kt = f"""// Automatisch erzeugt von tools/icons/build.py – nicht von Hand ändern.
+package de.einkaufszettel.app
+
+import java.text.Normalizer
+
+/** Schweizer Artikelkatalog (gleiche Daten wie server/public/catalog.js). */
+object Catalog {{
+    /** Anzeigename to Bild */
+    val items: List<Pair<String, String>> = listOf(
+{kt_items},
+    )
+
+    /** Suchbegriff to Bild, längste Begriffe zuerst */
+    private val keywords: List<Pair<String, String>> = listOf(
+{kt_kw},
+    )
+
+    private fun norm(s: String): String =
+        Normalizer.normalize(s.lowercase().replace("ß", "ss"), Normalizer.Form.NFD)
+            .replace(Regex("\\\\p{{Mn}}+"), "").trim()
+
+    fun iconFor(name: String): String? {{
+        val n = norm(name)
+        if (n.isEmpty()) return null
+        keywords.firstOrNull {{ it.first == n }}?.let {{ return it.second }}
+        return keywords.firstOrNull {{ it.first.length >= 3 && n.contains(it.first) }}?.second
+    }}
+
+    /** Drawable für einen Artikel oder null (dann wird ein Emoji gezeigt) */
+    fun iconRes(name: String): Int? = when (iconFor(name)) {{
+{kt_res}
+        else -> null
+    }}
+
+    fun suggestions(query: String, extra: List<String>, exclude: Set<String>, limit: Int = 8): List<String> {{
+        val q = norm(query)
+        if (q.isEmpty()) return emptyList()
+        return (extra + items.map {{ it.first }})
+            .distinctBy {{ it.lowercase() }}
+            .filter {{ norm(it).contains(q) && it.lowercase() !in exclude }}
+            .take(limit)
+    }}
+}}
+"""
+    with open(os.path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'de', 'einkaufszettel', 'app', 'Catalog.kt'), 'w') as fh:
+        fh.write(kt)
+    print(f'{len(ICONS)} Bilder, {len(CATALOG)} Katalogeinträge, {len(index)} Suchbegriffe erzeugt.')
+
+
+if __name__ == '__main__':
+    main()

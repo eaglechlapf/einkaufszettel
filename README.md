@@ -6,7 +6,8 @@ Selbst gehostete Einkaufslisten-App als Ersatz für Bring!: ein Server im Docker
 
 - Mehrere Einkaufslisten pro Benutzer, Artikel als Kacheln mit passenden Symbolen
 - Antippen hakt ab, erneutes Antippen unter „Zuletzt gekauft“ setzt den Artikel wieder auf die Liste
-- Menge/Info pro Artikel (z. B. „2 Liter“), Vorschläge beim Tippen
+- Menge/Info pro Artikel (z. B. „2 Liter“), Vorschläge beim Tippen aus einem Schweizer Katalog (Rüebli, Gipfeli, Zopf, Cervelat, Halbrahm, Abfallsäcke …)
+- Über 100 eigene, flache Artikelbilder (SVG), identisch in Web und App; erkannt werden auch Varianten wie „Vollmilch“ oder „Pouletbrust“
 - Listen teilen: Benutzer laden sich gegenseitig per Benutzername ein, Einladungen annehmen oder ablehnen, Mitglieder entfernen, Liste verlassen
 - Live-Synchronisation über WebSocket: Änderungen erscheinen sofort bei allen Mitgliedern (Web und App)
 - Administration im Browser: Statistiken, Benutzer anlegen, sperren, löschen, Passwort zurücksetzen, Adminrechte vergeben, Selbstregistrierung ein/aus, Name der Instanz
@@ -138,6 +139,16 @@ npm test           # API-Tests
 ```
 
 Voraussetzung: Node.js 22.13 oder neuer (nutzt das eingebaute `node:sqlite`, daher keine nativen Abhängigkeiten).
+
+## Artikelbilder und Katalog
+
+Alle Bilder und der Katalog stehen in `tools/icons/icons.py` und `tools/icons/build.py`. Nach einer Änderung:
+
+```bash
+python3 tools/icons/build.py
+```
+
+Das erzeugt `server/public/icons/*.svg`, `server/public/catalog.js`, die Android-Vektorgrafiken `android/app/src/main/res/drawable/item_*.xml` und `Catalog.kt`. Artikel ohne passendes Bild bekommen ein 🛒.
 
 ## API (Kurzüberblick)
 
