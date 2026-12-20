@@ -1051,3 +1051,85 @@ icon('fleischkaese', ['fleischkäse', 'fleischkaese', 'leberkäse', 'leberkaese'
     fill(R(8, 30, 36, 4, 0), '#B5642E'),
     fill(C(18, 40, 1.2), '#C96E58'), fill(C(30, 44, 1.2), '#C96E58'), fill(C(36, 38, 1.2), '#C96E58'),
 ])
+
+# Ergänzungen (Vorratsschrank, Kräuter, Haushalt, Drogerie)
+icon('konserve', ['konserve', 'dose', 'büchse', 'kichererbsen', 'kidneybohnen', 'kokosmilch', 'sardinen'],
+     can('#B8C2CC', '#DDE3E9', '#E5484D'))
+icon('thon', ['thon', 'thunfisch'], can('#B8C2CC', '#DDE3E9', '#2F6FB2'))
+icon('sauce', ['sojasauce', 'sojasosse', 'worcestersauce', 'chilisauce', 'sweet chili', 'teriyaki'],
+     bottle('#3B2418', '#D63B30', '#F5EBDD', glass=True))
+icon('sirup', ['sirup', 'holundersirup', 'himbeersirup', 'ahornsirup'], bottle('#C93545', '#F2F2F2', '#FFF0F0', glass=True))
+icon('schnaps', ['schnaps', 'vodka', 'wodka', 'whisky', 'grappa', 'likör', 'pflümli', 'williams'], [
+    fill(R(28, 4, 8, 8, 1.5), '#2B2B2B'),
+    fill('M28,12h8v8c0,2 10,4 10,10v24a4,4 0 0,1 -4,4h-20a4,4 0 0,1 -4,-4v-24c0,-6 10,-8 10,-10Z', '#D9E8EF'),
+    fill('M18,34h28v20a4,4 0 0,1 -4,4h-20a4,4 0 0,1 -4,-4Z', '#BFD8E2'),
+    fill(R(22, 38, 20, 10, 1), '#F5EBDD'),
+    shine(R(22, 26, 2.5, 26, 1.2), 0.4),
+])
+icon('creme', ['bodylotion', 'lotion', 'handcreme', 'sonnencreme', 'sonnenschutz', 'gesichtscreme'],
+     tube('#F7F3EA', '#3B82C4', '#9CC9EE'))
+icon('reiniger', ['reiniger', 'putzmittel', 'allzweckreiniger', 'wc-reiniger', 'glasreiniger', 'entkalker', 'bad-reiniger', 'scheuermilch'], [
+    fill('M24,6h14l6,6h-6v6h-14Z', '#2F6FB2'),
+    fill(R(22, 18, 18, 6, 1), '#2F6FB2'),
+    fill(R(18, 24, 26, 34, 6), '#5BC0EB'),
+    shade(R(36, 24, 8, 34, 0), 0.14),
+    fill(R(18, 34, 26, 12, 0), '#FFFFFF'),
+    shine(R(21, 28, 3, 24, 1.5), 0.3),
+])
+icon('tabs', ['tabs', 'geschirrtabs', 'spülmaschinentabs', 'klarspüler', 'regeneriersalz'], [
+    *box('#3B82C4', '#F2C230'),
+    fill(R(20, 22, 10, 7, 1.5), '#FFFFFF'), fill(R(32, 22, 10, 7, 1.5), '#9CC9EE'),
+    fill(R(20, 32, 10, 7, 1.5), '#9CC9EE'), fill(R(32, 32, 10, 7, 1.5), '#FFFFFF'),
+])
+icon('folie', ['folie', 'alufolie', 'frischhaltefolie', 'backpapier', 'gefrierbeutel', 'klarsichtfolie'], roll('#C9D3DC', '#8A96A3'))
+icon('kraeuter', ['kräuter', 'peterli', 'petersilie', 'basilikum', 'schnittlauch', 'koriander', 'minze', 'rosmarin',
+                  'thymian', 'dill', 'salbei', 'bärlauch'], [
+    line('M32,58v-28M32,44l-10,-10M32,38l10,-10M32,50l9,-7', '#3E8E41', 2.5),
+    fill(E(32, 20, 7, 11), '#4FAF5A'),
+    fill('M22,34c-10,-2 -12,-10 -10,-16c8,0 12,6 10,16Z', '#7BC86C'),
+    fill('M42,28c10,-2 12,-10 10,-16c-8,0 -12,6 -10,16Z', '#7BC86C'),
+    fill('M41,43c8,2 12,-2 13,-8c-7,-2 -12,2 -13,8Z', '#4FAF5A'),
+    line('M32,12v16', '#E9F7D8', 1.5),
+])
+icon('kohl', ['kohl', 'kabis', 'weisskabis', 'rotkabis', 'rotkohl', 'kohlrabi', 'rosenkohl', 'wirz', 'chinakohl', 'federkohl'], [
+    fill(C(32, 34, 22), '#8CC63F'),
+    fill('M12,34c0,-12 10,-20 20,-20c-8,4 -12,12 -12,20s4,16 12,20c-10,0 -20,-8 -20,-20Z', '#6FAF3A'),
+    fill('M52,34c0,-12 -10,-20 -20,-20c8,4 12,12 12,20s-4,16 -12,20c10,0 20,-8 20,-20Z', '#A6D65F'),
+    line('M32,16v36M24,24c4,6 4,14 0,22M40,24c-4,6 -4,14 0,22', '#E9F7D8', 1.8),
+])
+icon('huelsen', ['erbsen', 'bohnen', 'grüne bohnen', 'kefen', 'zuckerschoten', 'linsen', 'edamame'], [
+    fill('M8,40c8,-16 30,-26 48,-24c-4,14 -28,30 -48,24Z', '#5FA83A'),
+    fill('M14,38c8,-10 24,-18 36,-18c-6,10 -22,20 -36,18Z', '#8CC63F'),
+    fill(C(22, 34, 4), '#B6E07A'), fill(C(31, 29, 4), '#B6E07A'), fill(C(40, 24, 4), '#B6E07A'),
+    line('M56,16c2,-4 4,-6 6,-6', '#3E8E41', 2.5),
+])
+icon('bonbon', ['bonbons', 'bonbon', 'gummibärli', 'gummibärchen', 'kaugummi', 'süssigkeiten', 'täfeli', 'lakritz'], [
+    fill(P((6, 22), (20, 30), (20, 34), (6, 42)), '#F2C230'),
+    fill(P((58, 22), (44, 30), (44, 34), (58, 42)), '#F2C230'),
+    fill(E(32, 32, 14, 11), '#E5484D'),
+    line('M24,26c4,6 4,10 0,14M32,22c4,6 4,14 0,20M40,26c4,6 4,10 0,14', '#FFFFFF', 2, 0.7),
+])
+icon('drogerie', ['wattestäbchen', 'wattepads', 'watte', 'binden', 'tampons', 'slipeinlagen', 'damenhygiene', 'pflaster',
+                  'zahnseide', 'rasierer', 'rasierklingen', 'feuchttücher'],
+     box('#F7F3EA', '#E87EA1', '#F9C6D6'))
+icon('kerze', ['kerzen', 'kerze', 'teelichter', 'zündhölzer', 'feuerzeug', 'anzünder'], [
+    fill(R(22, 24, 20, 34, 3), '#F7F3EA'),
+    shade(R(34, 24, 8, 34, 0), 0.1),
+    line('M32,24v-6', '#2B2B2B', 2),
+    fill('M32,4c5,6 6,10 0,14c-6,-4 -5,-8 0,-14Z', '#F2A922'),
+    fill('M32,9c2,3 2,5 0,7c-2,-2 -2,-4 0,-7Z', '#FFE08A'),
+])
+icon('teig', ['teig', 'kuchenteig', 'blätterteig', 'pizzateig', 'mürbeteig', 'strudelteig', 'wähenteig'], [
+    fill(R(8, 24, 40, 22, 11), '#F2DFB8'),
+    shade(R(8, 36, 40, 10, 0), 0.08),
+    fill(E(48, 35, 8, 11), '#E9CE98'),
+    line('M48,26c-4,3 -4,15 0,18M48,30c-2,2 -2,8 0,10', '#C9A66A', 1.8),
+    fill(R(4, 46, 50, 4, 2), '#7A8A99', 0.5),
+])
+icon('wraps', ['wraps', 'tortilla', 'tortillas', 'tacos', 'fladenbrot', 'pita', 'naan', 'knäckebrot'], [
+    fill(E(32, 36, 24, 16), '#EBCB8B'),
+    fill(E(32, 32, 24, 16), '#F5DFAE'),
+    fill(C(22, 28, 1.6), '#C99A4B'), fill(C(36, 26, 1.4), '#C99A4B'), fill(C(42, 36, 1.6), '#C99A4B'), fill(C(28, 38, 1.4), '#C99A4B'),
+])
+icon('getreide', ['couscous', 'bulgur', 'quinoa', 'polenta', 'griess', 'grieß', 'hirse', 'risotto', 'risottoreis', 'basmati'],
+     bag('#F2C230', '#8A5A32', '#FFF2CC'))
