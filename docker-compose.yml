@@ -7,8 +7,9 @@ services:
     restart: unless-stopped
     ports:
       # Nur im Heimnetz/hinter Reverse Proxy freigeben. Läuft der Proxy auf demselben Host,
-      # besser "127.0.0.1:8080:8080" verwenden, damit der Port nicht direkt erreichbar ist.
-      - "8080:8080"
+      # besser "127.0.0.1:28100:28100" verwenden, damit der Port nicht direkt erreichbar ist.
+      # Links der Port auf dem Host (frei wählbar), rechts der Port im Container
+      - "28100:28100"
     volumes:
       - einkaufszettel-data:/data
     environment:

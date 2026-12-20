@@ -21,7 +21,7 @@ RUN apk upgrade --no-cache \
 
 WORKDIR /app
 ENV NODE_ENV=production \
-    PORT=8080 \
+    PORT=28100 \
     DB_PATH=/data/einkaufszettel.db
 
 # Code gehört root und ist für den Dienst nur lesbar
@@ -33,7 +33,7 @@ COPY --chown=root:root public ./public
 # als unprivilegierter Benutzer "node" (UID 1000) laufen
 USER 1000:1000
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 28100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||28100)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "--disallow-code-generation-from-strings", "src/index.js"]

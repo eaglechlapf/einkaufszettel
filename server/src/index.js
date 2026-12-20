@@ -4,7 +4,7 @@ import { hashPassword, pruneSessions } from './auth.js';
 import { createApp } from './app.js';
 import { Realtime } from './realtime.js';
 
-const PORT = Number(process.env.PORT || 8080);
+const PORT = Number(process.env.PORT || 28100);
 const DB_PATH = process.env.DB_PATH || './data/einkaufszettel.db';
 
 const db = openDatabase(DB_PATH);

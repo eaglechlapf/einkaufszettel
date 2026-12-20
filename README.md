@@ -25,7 +25,7 @@ git clone https://github.com/<name>/einkaufszettel.git && cd einkaufszettel
 docker compose up -d --build
 ```
 
-Danach läuft die Web-Oberfläche auf `http://<server-ip>:8080`. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
+Danach läuft die Web-Oberfläche auf `http://<server-ip>:28100`. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
 
 Die Daten liegen im Docker-Volume `einkaufszettel-data` (Datei `einkaufszettel.db`). Backup: `docker run --rm -v einkaufszettel_einkaufszettel-data:/data -v "$PWD":/backup alpine tar czf /backup/einkaufszettel-backup.tgz -C /data .` (der Volume-Name hat den Stack-Namen als Präfix, `docker volume ls` zeigt ihn).
 
@@ -33,7 +33,7 @@ Die Daten liegen im Docker-Volume `einkaufszettel-data` (Datei `einkaufszettel.d
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `PORT` | `8080` | Port im Container |
+| `PORT` | `28100` | Port im Container |
 | `DB_PATH` | `/data/einkaufszettel.db` | Pfad der Datenbank |
 | `INSTANCE_NAME` | `Einkaufszettel` | Angezeigter Name |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen) |
@@ -64,7 +64,7 @@ server {
     client_max_body_size 64k;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;      # oder http://einkaufszettel:8080 im selben Docker-Netz
+        proxy_pass http://127.0.0.1:28100;      # oder http://einkaufszettel:28100 im selben Docker-Netz
         proxy_http_version 1.1;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
@@ -83,7 +83,7 @@ server {
 }
 ```
 
-Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port auf `"127.0.0.1:8080:8080"`, damit der Dienst nur noch über nginx erreichbar ist. `TRUST_PROXY: "loopback, uniquelocal"` sorgt dafür, dass die echte Client-IP aus `X-Forwarded-For` nur von nginx übernommen wird (wichtig für die Rate-Limits). Die Sicherheits-Header (CSP, X-Frame-Options usw.) setzt der Server selbst, HSTS wird gesendet, sobald `X-Forwarded-Proto: https` ankommt.
+Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port auf `"127.0.0.1:28100:28100"`, damit der Dienst nur noch über nginx erreichbar ist. `TRUST_PROXY: "loopback, uniquelocal"` sorgt dafür, dass die echte Client-IP aus `X-Forwarded-For` nur von nginx übernommen wird (wichtig für die Rate-Limits). Die Sicherheits-Header (CSP, X-Frame-Options usw.) setzt der Server selbst, HSTS wird gesendet, sobald `X-Forwarded-Proto: https` ankommt.
 
 ## Sicherheit
 
@@ -110,7 +110,7 @@ Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port a
 
 ## Android-App
 
-Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `http://192.168.1.10:8080` im Heimnetz oder `https://einkauf.example.de`), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn die Registrierung offen ist.
+Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `http://192.168.1.10:28100` im Heimnetz oder `https://einkauf.example.de`), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn die Registrierung offen ist.
 
 Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen, oben rechts über das Personen-Symbol teilen.
 
@@ -134,7 +134,7 @@ und als Repository-Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD
 ```bash
 cd server
 npm install
-npm start          # http://localhost:8080
+npm start          # http://localhost:28100
 npm test           # API-Tests
 ```
 

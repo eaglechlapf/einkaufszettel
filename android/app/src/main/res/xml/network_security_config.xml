@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Selbst gehostete Server laufen im Heimnetz oft ohne HTTPS (z. B. http://192.168.1.10:8080).
+<!-- Selbst gehostete Server laufen im Heimnetz oft ohne HTTPS (z. B. http://192.168.1.10:28100).
      Darum ist unverschlüsseltes HTTP erlaubt. Für den Zugriff von unterwegs bitte HTTPS über einen Reverse Proxy nutzen. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
