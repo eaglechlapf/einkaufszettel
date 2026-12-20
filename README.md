@@ -2,10 +2,6 @@
 
 Selbst gehostete Einkaufslisten-App als Ersatz für Bring!: ein Server im Docker-Container, eine Web-Oberfläche für Benutzer und Administration und eine Android-App (Kotlin, Jetpack Compose, Material 3).
 
-### Home-Screen-Widget
-
-Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App und sonst etwa alle 30 Minuten. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
-
 ## Funktionen
 
 - Mehrere Einkaufslisten pro Benutzer, Artikel als Kacheln mit passenden Symbolen
@@ -133,6 +129,10 @@ Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port a
 Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `http://192.168.1.10:28100` im Heimnetz oder `https://einkauf.example.de`), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn die Registrierung offen ist.
 
 Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen, oben rechts über das Personen-Symbol teilen.
+
+### Home-Screen-Widget
+
+Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App und sonst etwa alle 30 Minuten. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
 
 ### APK bauen
 
