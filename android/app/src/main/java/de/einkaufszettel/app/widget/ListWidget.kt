@@ -1,0 +1,270 @@
+package de.einkaufszettel.app.widget
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import de.einkaufszettel.app.Catalog
+import de.einkaufszettel.app.MainActivity
+import de.einkaufszettel.app.R
+import de.einkaufszettel.app.data.ApiClient
+import de.einkaufszettel.app.data.ApiException
+import de.einkaufszettel.app.data.Item
+import de.einkaufszettel.app.data.SessionStore
+import android.appwidget.AppWidgetManager
+import android.os.Build
+import androidx.glance.material3.ColorProviders
+import de.einkaufszettel.app.ui.theme.DarkColors
+import de.einkaufszettel.app.ui.theme.LightColors
+
+/** Was das Widget gerade zeigen soll. */
+internal sealed interface WidgetState {
+    data object NotConfigured : WidgetState
+    data object LoggedOut : WidgetState
+    data class Error(val listId: Long, val message: String) : WidgetState
+    data class Loaded(val listId: Long, val name: String, val open: List<Item>, val done: Int) : WidgetState
+}
+
+class ListWidget : GlanceAppWidget() {
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val state = load(context, appWidgetId)
+        provideContent {
+            WidgetTheme {
+                WidgetContent(state)
+            }
+        }
+    }
+
+    private suspend fun load(context: Context, appWidgetId: Int): WidgetState {
+        val listId = WidgetPrefs.listId(context, appWidgetId) ?: return WidgetState.NotConfigured
+        val api = widgetApi(context) ?: return WidgetState.LoggedOut
+        return try {
+            val list = api.list(listId)
+            WidgetState.Loaded(
+                listId = list.id,
+                name = list.name,
+                open = list.items.filter { !it.checked },
+                done = list.items.count { it.checked },
+            )
+        } catch (e: ApiException) {
+            when (e.status) {
+                401 -> WidgetState.LoggedOut
+                403, 404 -> WidgetState.Error(listId, "Liste nicht mehr verfügbar")
+                else -> WidgetState.Error(listId, "Server nicht erreichbar")
+            }
+        }
+    }
+
+    companion object {
+        /** Alle Widgets neu laden, z. B. nach Änderungen in der App. */
+        suspend fun refreshAll(context: Context) {
+            runCatching { ListWidget().updateAll(context) }
+        }
+    }
+}
+
+/** Ab Android 12 Farben vom Hintergrundbild, sonst das Grün der App. */
+private val AppWidgetColors = ColorProviders(light = LightColors, dark = DarkColors)
+
+@Composable
+internal fun WidgetTheme(content: @Composable () -> Unit) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GlanceTheme(content = content)
+    else GlanceTheme(colors = AppWidgetColors, content = content)
+}
+
+/** API-Client mit der gespeicherten Anmeldung der App, oder null wenn abgemeldet. */
+internal suspend fun widgetApi(context: Context): ApiClient? {
+    val s = SessionStore(context.applicationContext).load()
+    if (s.token == null || s.serverUrl.isBlank()) return null
+    return ApiClient().apply {
+        baseUrl = s.serverUrl
+        token = s.token
+    }
+}
+
+private fun openAppIntent(context: Context, listId: Long?): Intent =
+    Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        if (listId != null) putExtra(MainActivity.EXTRA_LIST_ID, listId)
+    }
+
+@Composable
+internal fun WidgetContent(state: WidgetState) {
+    val context = androidx.glance.LocalContext.current
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(GlanceTheme.colors.widgetBackground)
+            .cornerRadius(20.dp)
+            .padding(12.dp),
+    ) {
+        when (state) {
+            WidgetState.NotConfigured -> Message("Widget gedrückt halten und «Einstellungen» wählen, um eine Liste auszuwählen.", null)
+            WidgetState.LoggedOut -> Message("Bitte in der App anmelden.", openAppIntent(context, null))
+            is WidgetState.Error -> {
+                Header(state.listId, "Einkaufszettel", null)
+                Message(state.message, openAppIntent(context, state.listId))
+            }
+            is WidgetState.Loaded -> {
+                Header(state.listId, state.name, state.open.size)
+                Spacer(GlanceModifier.height(8.dp))
+                if (state.open.isEmpty()) {
+                    Message(if (state.done > 0) "Alles erledigt!" else "Die Liste ist leer.", openAppIntent(context, state.listId))
+                } else {
+                    LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+                        items(state.open, itemId = { it.id }) { item -> ItemRow(item) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Header(listId: Long, name: String, open: Int?) {
+    val context = androidx.glance.LocalContext.current
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = name,
+            maxLines = 1,
+            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(openAppIntent(context, listId))),
+        )
+        if (open != null) {
+            Text(
+                text = open.toString(),
+                style = TextStyle(color = GlanceTheme.colors.onPrimaryContainer, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                modifier = GlanceModifier.background(GlanceTheme.colors.primaryContainer).cornerRadius(10.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            Spacer(GlanceModifier.width(6.dp))
+        }
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_refresh),
+            contentDescription = "Aktualisieren",
+            colorFilter = androidx.glance.ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+            modifier = GlanceModifier.size(32.dp).padding(4.dp).clickable(actionRunCallback<RefreshAction>()),
+        )
+    }
+}
+
+@Composable
+private fun Message(text: String, intent: Intent?) {
+    val mod = GlanceModifier.fillMaxSize().padding(8.dp)
+    Box(
+        modifier = if (intent != null) mod.clickable(actionStartActivity(intent)) else mod,
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp))
+    }
+}
+
+@Composable
+internal fun ItemRow(item: Item) {
+    Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .background(GlanceTheme.colors.surfaceVariant)
+                .cornerRadius(12.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .clickable(actionRunCallback<CheckItemAction>(actionParametersOf(ItemIdKey to item.id, ListIdKey to item.listId))),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                provider = ImageProvider(Catalog.iconRes(item.name) ?: R.drawable.ic_widget_cart),
+                contentDescription = null,
+                modifier = GlanceModifier.size(32.dp),
+            )
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Text(
+                    text = item.name,
+                    maxLines = 1,
+                    style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                )
+                if (item.spec.isNotBlank()) {
+                    Text(
+                        text = item.spec,
+                        maxLines = 1,
+                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
+                    )
+                }
+            }
+            Image(
+                provider = ImageProvider(R.drawable.ic_widget_check),
+                contentDescription = "Abhaken",
+                colorFilter = androidx.glance.ColorFilter.tint(GlanceTheme.colors.primary),
+                modifier = GlanceModifier.size(24.dp),
+            )
+        }
+    }
+}
+
+internal val ItemIdKey = ActionParameters.Key<Long>("itemId")
+internal val ListIdKey = ActionParameters.Key<Long>("listId")
+
+/** Antippen eines Artikels: als erledigt markieren. */
+class CheckItemAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val itemId = parameters[ItemIdKey] ?: return
+        val api = widgetApi(context) ?: return
+        runCatching { api.setChecked(itemId, true) }
+        ListWidget.refreshAll(context)
+    }
+}
+
+class RefreshAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        ListWidget.refreshAll(context)
+    }
+}
+
+class ListWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = ListWidget()
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { WidgetPrefs.remove(context, it) }
+    }
+}
+
+/** Hilfsfunktion für die Auswahl-Activity. */
+internal fun isValidWidgetId(id: Int) = id != AppWidgetManager.INVALID_APPWIDGET_ID

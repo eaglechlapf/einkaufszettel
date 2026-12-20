@@ -1,5 +1,6 @@
 package de.einkaufszettel.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -18,8 +19,28 @@ import de.einkaufszettel.app.ui.theme.EinkaufszettelTheme
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    companion object {
+        /** Vom Widget: diese Liste direkt öffnen */
+        const val EXTRA_LIST_ID = "de.einkaufszettel.app.LIST_ID"
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val id = intent?.getLongExtra(EXTRA_LIST_ID, -1L) ?: -1L
+        if (id > 0) {
+            vm.openFromWidget(id)
+            intent?.removeExtra(EXTRA_LIST_ID)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleIntent(intent)
         enableEdgeToEdge()
         setContent {
             val mode by vm.themeMode.collectAsStateWithLifecycle()

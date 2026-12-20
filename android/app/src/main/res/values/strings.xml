@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Einkaufszettel</string>
+    <string name="widget_name">Einkaufsliste</string>
+    <string name="widget_description">Zeigt die offenen Artikel einer Liste. Antippen hakt ab.</string>
 </resources>

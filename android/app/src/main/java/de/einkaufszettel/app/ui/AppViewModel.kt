@@ -21,7 +21,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import de.einkaufszettel.app.widget.ListWidget
 import java.time.Instant
 
 sealed interface AuthState {
@@ -98,6 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "lists" -> { refreshLists(); currentId()?.let { refreshCurrent(it) } }
                     "list" -> {
                         refreshLists()
+                        touchWidgets()
                         if (ev.listId != null && ev.listId == currentId()) refreshCurrent(ev.listId)
                     }
                     "resync" -> refreshAll()
@@ -107,6 +111,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun currentId(): Long? = (_stack.value.lastOrNull() as? Screen.ListDetail)?.listId
+
+    // ---------- Home-Screen-Widget ----------
+    private var widgetJob: Job? = null
+
+    /** Widgets nach einer Änderung neu laden (gebündelt, damit schnelle Klicks nicht jedes Mal laden). */
+    private fun touchWidgets() {
+        widgetJob?.cancel()
+        widgetJob = viewModelScope.launch {
+            delay(800)
+            ListWidget.refreshAll(getApplication())
+        }
+    }
+
+    private var pendingListId: Long? = null
+
+    /** Vom Widget aus geöffnet: direkt die Liste zeigen. */
+    fun openFromWidget(listId: Long) {
+        if (_auth.value is AuthState.LoggedIn) {
+            _stack.value = listOf(Screen.Lists)
+            open(Screen.ListDetail(listId))
+        } else {
+            pendingListId = listId
+        }
+    }
 
     // ---------- lifecycle ----------
     private var foreground = false
@@ -121,11 +149,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onBackground() {
         foreground = false
         live.stop()
+        touchWidgets()
     }
 
     private fun onLoggedIn() {
         if (foreground) live.start()
         refreshAll()
+        touchWidgets()
+        pendingListId?.let { pendingListId = null; openFromWidget(it) }
         viewModelScope.launch {
             // keep display name / admin flag fresh
             runCatching { api.me() }.onSuccess {
@@ -151,6 +182,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: ApiException) {
             if (e.status == 401 && api.token != null) sessionExpired() else _messages.tryEmit(e.message ?: "Fehler")
         }
+    }
+
+    /** Wie launchSafe, lädt danach aber auch die Widgets neu. */
+    private fun launchChange(block: suspend () -> Unit) = launchSafe {
+        block()
+        touchWidgets()
     }
 
     fun refreshAll() {
@@ -243,6 +280,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _invitations.value = emptyList()
             _stack.value = listOf(Screen.Lists)
             _auth.value = AuthState.LoggedOut(api.baseUrl)
+            touchWidgets()
         }
     }
 
@@ -266,31 +304,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         open(Screen.ListDetail(l.id))
     }
 
-    fun renameList(id: Long, name: String) = launchSafe {
+    fun renameList(id: Long, name: String) = launchChange {
         api.renameList(id, name)
         refreshListsNow()
         _current.value = api.list(id)
     }
 
-    fun deleteList(id: Long) = launchSafe {
+    fun deleteList(id: Long) = launchChange {
         api.deleteList(id)
         back()
         refreshListsNow()
     }
 
-    fun leaveList(id: Long) = launchSafe {
+    fun leaveList(id: Long) = launchChange {
         api.leaveList(id)
         back()
         refreshListsNow()
     }
 
-    fun clearChecked(id: Long) = launchSafe {
+    fun clearChecked(id: Long) = launchChange {
         api.clearChecked(id)
         _current.value = api.list(id)
     }
 
     // ---------- items ----------
-    fun addItem(listId: Long, name: String, spec: String) = launchSafe {
+    fun addItem(listId: Long, name: String, spec: String) = launchChange {
         api.addItem(listId, name.trim(), spec.trim())
         _current.value = api.list(listId)
     }
@@ -305,18 +343,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         launchSafe {
             try {
                 api.setChecked(item.id, !item.checked)
+                touchWidgets()
             } finally {
                 _current.value = api.list(item.listId)
             }
         }
     }
 
-    fun editItem(item: Item, name: String, spec: String) = launchSafe {
+    fun editItem(item: Item, name: String, spec: String) = launchChange {
         api.editItem(item.id, name.trim(), spec.trim())
         _current.value = api.list(item.listId)
     }
 
-    fun deleteItem(item: Item) = launchSafe {
+    fun deleteItem(item: Item) = launchChange {
         api.deleteItem(item.id)
         _current.value = api.list(item.listId)
     }

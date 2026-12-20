@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 val Green = Color(0xFF1F8A5B)
 val TileRed = Color(0xFFE2574C)
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Green,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFB6F2D0),
@@ -25,7 +25,7 @@ private val LightColors = lightColorScheme(
     surface = Color(0xFFF6F7F5),
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Color(0xFF6BDBA0),
     onPrimary = Color(0xFF00391F),
     primaryContainer = Color(0xFF005230),

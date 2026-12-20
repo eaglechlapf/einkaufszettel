@@ -11,3 +11,6 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Widget: Glance erzeugt die Klick-Aktionen per Reflection
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
