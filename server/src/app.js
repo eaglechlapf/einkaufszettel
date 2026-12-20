@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { tx, getSettings, setSetting } from './db.js';
 import {
   hashPassword, verifyPassword, createSession, userForToken, tokenFromRequest,
-  publicUser, hashToken, LoginLimiter,
+  publicUser, hashToken, LoginLimiter, RateLimiter, verifyAgainstDummy,
 } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,6 +13,41 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
+
+const LIMITS = {
+  listsPerUser: 200,
+  itemsPerList: 2000,
+  pendingInvitesPerList: 50,
+};
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "font-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+function securityHeaders(req, res, next) {
+  res.set({
+    'Content-Security-Policy': CSP,
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  next();
+}
 
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
 
@@ -45,8 +80,15 @@ export function createApp({ db, realtime, log = console }) {
   const app = express();
   const limiter = new LoginLimiter();
   app.disable('x-powered-by');
-  app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? true : 'loopback');
-  app.use(express.json({ limit: '100kb' }));
+  // TRUST_PROXY: "false" (nur localhost), "true" (alles – nur wenn der Port NICHT direkt erreichbar ist)
+  // oder eine Liste wie "loopback, uniquelocal" bzw. IP/Subnetz des Reverse Proxys.
+  const tp = (process.env.TRUST_PROXY || 'false').trim();
+  app.set('trust proxy', tp === 'true' ? true : tp === 'false' ? 'loopback' : tp.split(',').map((x) => x.trim()).filter(Boolean));
+  app.use(securityHeaders);
+  app.use('/api', new RateLimiter(Number(process.env.RATE_LIMIT_PER_MINUTE || 600), 60_000).middleware());
+  app.use('/api/auth', new RateLimiter(30, 60_000).middleware('Zu viele Anmeldeversuche, bitte kurz warten'));
+  const registerLimiter = new RateLimiter(10, 60 * 60_000);
+  app.use(express.json({ limit: '32kb' }));
 
   // ---------- helpers ----------
   const q = (sql) => db.prepare(sql);
@@ -153,6 +195,7 @@ export function createApp({ db, realtime, log = console }) {
   app.post('/api/auth/register', (req, res) => {
     const hasUsers = q('SELECT COUNT(*) AS n FROM users').get().n > 0;
     if (hasUsers && !getSettings(db).registrationOpen) fail(403, 'Registrierung ist deaktiviert');
+    if (!registerLimiter.hit(req.ip)) fail(429, 'Zu viele Registrierungen, bitte später erneut versuchen');
     const username = str(req.body?.username, 'Benutzername', { max: 32 });
     if (!USERNAME_RE.test(username)) fail(400, 'Benutzername: 3–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich');
     const displayName = str(req.body?.displayName ?? username, 'Anzeigename', { max: 60 });
@@ -168,10 +211,11 @@ export function createApp({ db, realtime, log = console }) {
 
   app.post('/api/auth/login', (req, res) => {
     const username = str(req.body?.username, 'Benutzername', { max: 32 });
-    const pw = typeof req.body?.password === 'string' ? req.body.password : '';
+    const pw = typeof req.body?.password === 'string' ? req.body.password.slice(0, 200) : '';
     if (limiter.isBlocked(req.ip, username)) fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
     const user = q('SELECT * FROM users WHERE username = ?').get(username);
-    if (!user || !verifyPassword(pw, user.password_hash)) {
+    const ok = user ? verifyPassword(pw, user.password_hash) : verifyAgainstDummy(pw);
+    if (!ok) {
       limiter.fail(req.ip, username);
       fail(401, 'Benutzername oder Passwort falsch');
     }
@@ -226,6 +270,7 @@ export function createApp({ db, realtime, log = console }) {
 
   auth.post('/lists', (req, res) => {
     const name = str(req.body?.name, 'Name', { max: 80 });
+    if (q('SELECT COUNT(*) AS n FROM list_members WHERE user_id = ?').get(req.user.id).n >= LIMITS.listsPerUser) fail(400, `Höchstens ${LIMITS.listsPerUser} Listen möglich`);
     const listId = tx(db, () => {
       const { lastInsertRowid } = q('INSERT INTO lists (name, owner_id) VALUES (?, ?)').run(name, req.user.id);
       q('INSERT INTO list_members (list_id, user_id) VALUES (?, ?)').run(lastInsertRowid, req.user.id);
@@ -298,6 +343,7 @@ export function createApp({ db, realtime, log = console }) {
     if (!invitee) fail(404, `Kein Benutzer „${username}“ gefunden`);
     if (q('SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?').get(list.id, invitee.id)) fail(409, `${invitee.display_name} ist bereits Mitglied`);
     if (q('SELECT 1 FROM invitations WHERE list_id = ? AND invitee_id = ?').get(list.id, invitee.id)) fail(409, `${invitee.display_name} ist bereits eingeladen`);
+    if (q('SELECT COUNT(*) AS n FROM invitations WHERE list_id = ?').get(list.id).n >= LIMITS.pendingInvitesPerList) fail(400, 'Zu viele offene Einladungen für diese Liste');
     const { lastInsertRowid } = q('INSERT INTO invitations (list_id, inviter_id, invitee_id) VALUES (?, ?, ?)').run(list.id, req.user.id, invitee.id);
     realtime?.sendToUser(invitee.id, { type: 'invitations' });
     realtime?.listChanged(list.id);
@@ -365,6 +411,7 @@ export function createApp({ db, realtime, log = console }) {
         .run(req.body?.spec !== undefined ? spec : (existing.checked ? '' : existing.spec), existing.id);
       itemId = existing.id;
     } else {
+      if (q('SELECT COUNT(*) AS n FROM items WHERE list_id = ?').get(list.id).n >= LIMITS.itemsPerList) fail(400, `Höchstens ${LIMITS.itemsPerList} Artikel pro Liste`);
       itemId = Number(q('INSERT INTO items (list_id, name, spec, created_by) VALUES (?, ?, ?, ?)').run(list.id, name, spec, req.user.id).lastInsertRowid);
     }
     touchList(list.id);
@@ -492,7 +539,7 @@ export function createApp({ db, realtime, log = console }) {
 
   // ---------- web ui ----------
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Nicht gefunden')));
-  app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: '1h' }));
+  app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: '1h', dotfiles: 'deny' }));
   app.get('/{*splat}', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
   // ---------- errors ----------
@@ -500,6 +547,7 @@ export function createApp({ db, realtime, log = console }) {
   app.use((err, _req, res, _next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ungültiges JSON' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Anfrage zu groß' });
     log.error(err);
     res.status(500).json({ error: 'Interner Serverfehler' });
   });

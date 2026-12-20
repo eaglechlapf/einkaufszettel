@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { openDatabase, setSetting } from './db.js';
-import { hashPassword } from './auth.js';
+import { hashPassword, pruneSessions } from './auth.js';
 import { createApp } from './app.js';
 import { Realtime } from './realtime.js';
 
@@ -12,6 +12,10 @@ const db = openDatabase(DB_PATH);
 // Optional: create or reset an admin account from the environment on start.
 const { ADMIN_USERNAME, ADMIN_PASSWORD } = process.env;
 if (ADMIN_USERNAME && ADMIN_PASSWORD) {
+  if (ADMIN_PASSWORD.length < 12) {
+    console.error('ADMIN_PASSWORD muss mindestens 12 Zeichen haben.');
+    process.exit(1);
+  }
   const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
   if (!existing) {
     db.prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)')
@@ -26,9 +30,13 @@ if (process.env.REGISTRATION_OPEN !== undefined) {
 }
 if (process.env.INSTANCE_NAME) setSetting(db, 'instance_name', process.env.INSTANCE_NAME);
 
+pruneSessions(db);
+setInterval(() => pruneSessions(db), 6 * 60 * 60 * 1000).unref();
+
 const realtime = new Realtime(db);
 const app = createApp({ db, realtime });
-const server = http.createServer(app);
+const server = http.createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, app);
+server.keepAliveTimeout = 65_000;
 realtime.attach(server);
 
 server.listen(PORT, () => console.log(`Einkaufszettel läuft auf Port ${PORT} (Datenbank: ${DB_PATH})`));

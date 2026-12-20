@@ -15,14 +15,18 @@ Selbst gehostete Einkaufslisten-App als Ersatz für Bring!: ein Server im Docker
 
 ## Server starten (Docker)
 
+**Mit Portainer:** *Stacks → Add stack → Repository*, die Repository-URL eintragen (bei einem privaten Repo zusätzlich „Authentication“ mit deinem GitHub-Benutzernamen und einem Personal Access Token mit Leserecht), Compose-Pfad `docker-compose.yml`, dann „Deploy the stack“. Portainer baut das Image direkt aus dem Repo. Mit „Automatic updates“ zieht Portainer neue Versionen selbst nach.
+
+**Per Kommandozeile:**
+
 ```bash
-git clone <dein-repo> einkaufszettel && cd einkaufszettel
+git clone https://github.com/<name>/einkaufszettel.git && cd einkaufszettel
 docker compose up -d --build
 ```
 
 Danach läuft die Web-Oberfläche auf `http://<server-ip>:8080`. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
 
-Die Daten liegen in `./data/einkaufszettel.db`. Für ein Backup reicht es, diese Datei zu kopieren (am besten bei gestopptem Container).
+Die Daten liegen im Docker-Volume `einkaufszettel-data` (Datei `einkaufszettel.db`). Backup: `docker run --rm -v einkaufszettel_einkaufszettel-data:/data -v "$PWD":/backup alpine tar czf /backup/einkaufszettel-backup.tgz -C /data .` (der Volume-Name hat den Stack-Namen als Präfix, `docker volume ls` zeigt ihn).
 
 ### Einstellungen (Umgebungsvariablen)
 
@@ -31,21 +35,77 @@ Die Daten liegen in `./data/einkaufszettel.db`. Für ein Backup reicht es, diese
 | `PORT` | `8080` | Port im Container |
 | `DB_PATH` | `/data/einkaufszettel.db` | Pfad der Datenbank |
 | `INSTANCE_NAME` | `Einkaufszettel` | Angezeigter Name |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen) |
 | `REGISTRATION_OPEN` | – | `true`/`false` überschreibt beim Start die Einstellung aus dem Admin-Bereich |
-| `TRUST_PROXY` | `false` | Hinter einem Reverse Proxy auf `true` setzen |
+| `TRUST_PROXY` | `false` | Von welchen Proxys `X-Forwarded-For` übernommen wird, z. B. `loopback, uniquelocal` |
+| `SESSION_TTL_DAYS` | `90` | Sitzungen verfallen nach so vielen Tagen ohne Nutzung |
+| `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
 
-### Von unterwegs erreichbar machen (HTTPS)
+### Hinter nginx (HTTPS)
 
-Für die Nutzung außerhalb des Heimnetzes gehört ein Reverse Proxy mit HTTPS davor. Beispiel mit Caddy:
+Für die Nutzung von unterwegs gehört nginx mit HTTPS davor. Wichtig sind die WebSocket-Header für die Live-Synchronisation (`/api/ws`):
 
-```
-einkauf.example.de {
-    reverse_proxy einkaufszettel:8080
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name einkauf.example.de;
+
+    ssl_certificate     /etc/letsencrypt/live/einkauf.example.de/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/einkauf.example.de/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 64k;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;      # oder http://einkaufszettel:8080 im selben Docker-Netz
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        $connection_upgrade;
+        proxy_read_timeout 120s;            # WebSocket offen halten (Server pingt alle 30 s)
+    }
+}
+
+server {
+    listen 80;
+    server_name einkauf.example.de;
+    return 301 https://$host$request_uri;
 }
 ```
 
-WebSockets (`/api/ws`) werden von Caddy automatisch durchgereicht. Bei nginx brauchst du zusätzlich `proxy_set_header Upgrade $http_upgrade;` und `proxy_set_header Connection "upgrade";`.
+Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port auf `"127.0.0.1:8080:8080"`, damit der Dienst nur noch über nginx erreichbar ist. `TRUST_PROXY: "loopback, uniquelocal"` sorgt dafür, dass die echte Client-IP aus `X-Forwarded-For` nur von nginx übernommen wird (wichtig für die Rate-Limits). Die Sicherheits-Header (CSP, X-Frame-Options usw.) setzt der Server selbst, HSTS wird gesendet, sobald `X-Forwarded-Proto: https` ankommt.
+
+## Sicherheit
+
+**Container**
+- Läuft als unprivilegierter Benutzer (UID 1000), nie als root
+- Schreibgeschütztes Dateisystem (`read_only`), beschreibbar sind nur das Datenvolume `/data` (Rechte 700) und ein kleines `/tmp` ohne Ausführungsrechte
+- Alle Linux-Capabilities entfernt (`cap_drop: ALL`), `no-new-privileges`
+- Limits für Speicher (256 MB), CPU und Prozessanzahl, rotierende Logs
+- Mehrstufiger Build, `npm ci --ignore-scripts`, npm/yarn/corepack sind im Laufzeit-Image entfernt, `apk upgrade` beim Bauen
+- Code im Image gehört root und ist für den Dienst nicht veränderbar
+- Die GitHub-Pipeline scannt das Image mit Trivy auf bekannte Schwachstellen
+
+**Anwendung**
+- Passwörter mit scrypt gehasht, Sitzungs-Tokens nur als SHA-256-Hash gespeichert
+- Sitzungen verfallen nach 90 Tagen ohne Nutzung (`SESSION_TTL_DAYS`), Passwortänderung meldet alle anderen Geräte ab, Sperren/Löschen trennt sofort
+- Rate-Limits: allgemein 600 Anfragen/Minute pro IP, Anmeldung 30/Minute, Sperre nach 10 Fehlversuchen pro Benutzername und IP für 15 Minuten, 10 Registrierungen/Stunde pro IP
+- Gleiche Antwortzeit bei unbekannten Benutzernamen (keine Konto-Erkennung über Timing)
+- Strenge Content-Security-Policy ohne Inline-Skripte, Clickjacking-Schutz, `nosniff`, `no-referrer`, `Cache-Control: no-store` für die API
+- WebSocket-Token im Header statt in der URL (taucht nicht in Proxy-Logs auf)
+- Größenlimits für Anfragen (32 KB) und WebSocket-Nachrichten, Obergrenzen für Listen, Artikel und offene Einladungen
+- Jeder Zugriff wird serverseitig auf Listenmitgliedschaft geprüft; der letzte Admin kann nicht entfernt werden
+- `ADMIN_PASSWORD` muss mindestens 12 Zeichen haben
+- Empfehlung: Selbstregistrierung im Admin-Bereich abschalten, sobald alle Konten angelegt sind
 
 ## Android-App
 

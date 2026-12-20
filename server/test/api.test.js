@@ -70,7 +70,7 @@ test('lists, items, sharing and live updates', async () => {
   assert.equal((await api('GET', `/lists/${listId}`, null, tokens.ben)).status, 404);
 
   // ben connects websocket
-  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws?token=${tokens.ben}`);
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, ['einkaufszettel', tokens.ben]);
   const events = [];
   await new Promise((res) => ws.on('open', res));
   ws.on('message', (d) => events.push(JSON.parse(d)));
@@ -137,4 +137,13 @@ test('password change logs out other sessions', async () => {
   assert.equal(r.status, 200);
   assert.equal((await api('GET', '/me', null, other)).status, 401);
   assert.equal((await api('GET', '/me', null, tokens.ben)).status, 200);
+});
+
+test('security headers and unknown websocket token', async () => {
+  const res = await fetch(base + '/');
+  assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, ['einkaufszettel', 'falsch']);
+  const err = await new Promise((r) => ws.on('error', r));
+  assert.match(String(err.message), /401/);
 });

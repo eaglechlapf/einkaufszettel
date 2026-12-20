@@ -81,7 +81,7 @@ function promptDialog(title, label, value = '', okLabel = 'Speichern') {
 function connectWs() {
   if (!state.token || state.ws) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/api/ws?token=${encodeURIComponent(state.token)}`);
+  const ws = new WebSocket(`${proto}://${location.host}/api/ws`, ['einkaufszettel', state.token]);
   state.ws = ws;
   let reconnected = connectWs.everConnected;
   ws.onopen = () => {

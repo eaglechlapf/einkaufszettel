@@ -9,14 +9,22 @@ export class Realtime {
   constructor(db) {
     this.db = db;
     this.sockets = new Map(); // userId -> Set<WebSocket>
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({
+      noServer: true,
+      maxPayload: 1024,
+      // client sends ["einkaufszettel", <token>]; we answer with "einkaufszettel"
+      handleProtocols: (protocols) => (protocols.has('einkaufszettel') ? 'einkaufszettel' : false),
+    });
   }
 
   attach(server) {
     server.on('upgrade', (req, socket, head) => {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname !== '/api/ws') { socket.destroy(); return; }
-      const user = userForToken(this.db, url.searchParams.get('token'));
+      // Token comes in the Sec-WebSocket-Protocol header so it never appears in URLs or proxy logs
+      const protocols = String(req.headers['sec-websocket-protocol'] || '').split(',').map((p) => p.trim());
+      const token = protocols.find((p) => p && p !== 'einkaufszettel');
+      const user = userForToken(this.db, token);
       if (!user) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
         socket.destroy();
