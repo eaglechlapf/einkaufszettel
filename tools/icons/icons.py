@@ -450,7 +450,7 @@ icon('hackfleisch', ['hackfleisch', 'hack', 'gehacktes'], [
     line('M18,28c2,-2 4,-2 6,0M28,25c2,-2 4,-2 6,0M38,28c2,-2 4,-2 6,0M22,32c2,-2 4,-2 6,0M34,32c2,-2 4,-2 6,0', '#F28B8B', 1.6),
     fill(R(8, 36, 48, 4, 0), SHINE, 0.3),
 ])
-icon('haehnchen', ['hähnchen', 'haehnchen', 'huhn', 'hühnchen', 'pute', 'chicken'], [
+icon('haehnchen', ['hähnchen', 'haehnchen', 'huhn', 'hühnchen', 'pute', 'chicken', 'schenkel', 'flügeli'], [
     fill('M30,36c-8,-8 -6,-22 6,-26c12,-4 20,6 18,16c-2,10 -12,16 -20,14Z', '#D9984F'),
     shade('M50,18c4,8 0,18 -8,20c-4,1 -8,0 -12,-2c10,2 20,-6 20,-18Z', 0.14),
     fill(R(16, 38, 6, 16, 3), '#F7EBDC'),
@@ -953,4 +953,101 @@ icon('kaffeerahm', ['kaffeerahm', 'rahmportionen', 'kaffeerähmli', 'portionen']
     fill(P((38, 30), (54, 30), (52, 46), (40, 46)), '#FFFFFF'), fill(R(37, 27, 18, 4, 1.5), '#3B82C4'),
     fill(P((24, 18), (40, 18), (38, 34), (26, 34)), '#FFFFFF'), fill(R(23, 15, 18, 4, 1.5), '#E5484D'),
     shade(P((20, 30), (26, 30), (24, 46), (19, 46)), 0.08), shade(P((48, 30), (54, 30), (52, 46), (47, 46)), 0.08),
+])
+
+# Fleischsorten
+BEEF, BEEF_L, FAT = '#B8323A', '#D2484F', '#F0C2AA'
+PORK, PORK_L = '#E88A8A', '#F4A7A3'
+VEAL, VEAL_L = '#EDB0A0', '#F6C9BC'
+
+icon('rindsteak', ['rindsteak', 'rindfleisch', 'rind', 'rinds', 'steak', 'rumpsteak', 'huft', 'hohrücken', 't-bone', 'beef'], [
+    fill('M10,30c2,-12 16,-18 30,-16c12,2 18,10 16,20c-2,12 -14,18 -28,16c-12,-2 -20,-8 -18,-20Z', FAT),
+    fill('M14,30c2,-9 14,-14 26,-12c9,2 14,8 12,16c-2,9 -12,14 -24,12c-10,-1 -16,-7 -14,-16Z', BEEF),
+    line('M20,26c6,2 12,-2 18,2M18,36c8,2 14,-2 22,2M26,44c6,0 10,-2 14,0', BEEF_L, 1.6, 0.9),
+])
+icon('entrecote', ['entrecôte', 'entrecote', 'filet', 'rindsfilet', 'medaillons', 'filet mignon', 'tournedos'], [
+    fill(E(20, 38, 12, 9), BEEF), fill(E(20, 34, 12, 9), BEEF_L), fill(E(20, 34, 8, 5.5), BEEF),
+    fill(E(44, 38, 12, 9), BEEF), fill(E(44, 34, 12, 9), BEEF_L), fill(E(44, 34, 8, 5.5), BEEF),
+    fill('M48,14c2,-2 6,-2 6,2c0,4 -6,6 -8,4Z', '#3E8E41'),
+    line('M50,16l-8,8', '#3E8E41', 1.4),
+])
+icon('kotelett', ['kotelett', 'koteletts', 'schweinskotelett', 'schweinefleisch', 'schwein', 'schweins', 'schweinssteak', 'nierstück'], [
+    fill('M14,26c4,-10 18,-14 30,-10c10,3 14,12 10,20c-4,8 -14,12 -24,12h-6c-8,0 -14,-12 -10,-22Z', FAT),
+    fill('M18,27c3,-7 15,-11 25,-8c8,2 11,9 8,15c-3,6 -11,10 -19,10h-6c-6,0 -11,-9 -8,-17Z', PORK),
+    line('M44,22l8,-4', '#B8A48E', 7), line('M44,22l8,-4', '#FFFFFF', 4.5),
+    fill(C(55, 14, 4.2), '#B8A48E'), fill(C(57, 21, 4.2), '#B8A48E'),
+    fill(C(55, 14, 3), '#FFFFFF'), fill(C(57, 21, 3), '#FFFFFF'),
+    line('M22,34c6,-2 12,2 18,-2', PORK_L, 1.6),
+])
+icon('kalbfleisch', ['kalbfleisch', 'kalb', 'kalbs', 'kalbsplätzli', 'kalbsschnitzel', 'kalbsbraten', 'kalbsgeschnetzeltes', 'saltimbocca'], [
+    fill('M8,36c2,-10 12,-16 24,-16c14,0 24,6 24,16c0,8 -10,14 -24,14s-26,-6 -24,-14Z', VEAL),
+    fill('M14,34c2,-6 10,-10 18,-10c10,0 18,4 18,10c0,5 -8,9 -18,9s-19,-4 -18,-9Z', VEAL_L),
+    line('M18,32c6,2 12,-2 18,2c4,2 8,0 10,-2', VEAL, 1.6),
+    fill('M44,18c2,-6 8,-8 12,-6c-2,6 -8,8 -12,6Z', '#5E9C3C'),
+])
+icon('lamm', ['lamm', 'lammfleisch', 'lammkoteletts', 'lammrack', 'lammgigot', 'gigot', 'lammhuft'], [
+    line('M14,22l6,-12M24,20l4,-12M34,20l2,-12M44,22l0,-12', '#B8A48E', 6),
+    line('M14,22l6,-12M24,20l4,-12M34,20l2,-12M44,22l0,-12', '#FFFFFF', 3.5),
+    fill('M8,30c0,-6 6,-10 12,-10h28c6,0 10,4 10,10v10c0,8 -8,14 -18,14h-14c-10,0 -18,-8 -18,-14Z', '#B5534A'),
+    fill('M8,30c0,-6 6,-10 12,-10h28c6,0 10,4 10,10c-4,-3 -10,-4 -14,-4h-22c-6,0 -12,2 -14,4Z', '#8A3A32'),
+    line('M20,28v20M30,28v22M40,28v22', '#8A3A32', 1.4, 0.7),
+])
+icon('pouletbrust', ['pouletbrust', 'pouletbrüstli', 'hähnchenbrust', 'pouletfilet', 'trutenbrust', 'putenbrust', 'pouletgeschnetzeltes'], [
+    fill('M8,40c0,-14 14,-24 30,-22c12,2 18,10 18,18c0,10 -10,18 -24,18c-14,0 -24,-4 -24,-14Z', '#F6D1C1'),
+    shade('M40,20c10,3 16,10 16,16c0,10 -10,18 -24,18c-6,0 -11,-1 -15,-3c18,1 32,-12 23,-31Z', 0.06),
+    line('M16,40c10,-8 22,-10 34,-6', '#E9B8A3', 1.8),
+    shine(E(24, 32, 6, 2.5), 0.35),
+])
+icon('poulet', ['poulet', 'ganzes poulet', 'brathähnchen', 'güggeli', 'gueggeli', 'mistkratzerli', 'grillpoulet'], [
+    fill(E(32, 40, 22, 14), '#D9984F'),
+    shade('M46,30c6,3 8,7 8,10c0,8 -10,14 -22,14c-6,0 -11,-1 -15,-3c18,0 32,-8 29,-21Z', 0.14),
+    fill('M10,32c-4,-4 -6,-10 -2,-14c4,-2 8,2 10,6Z', '#C9843E'),
+    fill('M54,32c4,-4 6,-10 2,-14c-4,-2 -8,2 -10,6Z', '#C9843E'),
+    fill(C(7, 16, 3), '#F7EBDC'), fill(C(57, 16, 3), '#F7EBDC'),
+    shine(E(26, 34, 8, 3), 0.25),
+    fill(E(32, 56, 26, 3), '#9AA5B1', 0.35),
+])
+icon('voressen', ['voressen', 'ragout', 'gulasch', 'ragoût', 'siedfleisch', 'suppenfleisch', 'hirschragout', 'rehragout', 'wild', 'pfeffer ragout'], [
+    fill(P((10, 26), (22, 22), (26, 34), (14, 38)), BEEF), fill(P((10, 26), (22, 22), (24, 26), (12, 30)), BEEF_L),
+    fill(P((30, 20), (42, 18), (44, 30), (32, 32)), '#9E2A31'), fill(P((30, 20), (42, 18), (43, 22), (31, 24)), BEEF_L),
+    fill(P((40, 34), (52, 32), (54, 44), (42, 46)), BEEF), fill(P((40, 34), (52, 32), (53, 36), (41, 38)), BEEF_L),
+    fill(P((18, 42), (30, 38), (34, 50), (22, 54)), '#9E2A31'), fill(P((18, 42), (30, 38), (31, 42), (19, 46)), BEEF_L),
+    line('M14,32l6,-2M34,26l6,-2M44,40l6,-2M22,48l6,-2', FAT, 1.4, 0.8),
+])
+icon('braten', ['braten', 'rindsbraten', 'schweinsbraten', 'rollbraten', 'schmorbraten', 'sonntagsbraten', 'hohrückenbraten'], [
+    fill(E(32, 38, 24, 16), '#8A3A24'),
+    fill(E(32, 36, 24, 14), '#A8492D'),
+    shade('M48,26c5,3 8,7 8,12c0,9 -11,16 -24,16c-6,0 -11,-1 -15,-3c19,0 34,-10 31,-25Z', 0.14),
+    line('M16,26c-2,8 -2,16 0,24M26,22c-2,10 -2,20 0,30M38,22c2,10 2,20 0,30M48,26c2,8 2,16 0,24', '#F2E6D3', 2),
+])
+icon('spareribs', ['spareribs', 'ribs', 'rippli', 'schweinsrippli', 'rippchen', 'grillrippli'], [
+    fill(R(8, 18, 48, 30, 8), '#8A3A24'),
+    fill(R(8, 18, 48, 22, 8), '#A8492D'),
+    line('M16,14v38M26,14v38M36,14v38M46,14v38', '#F2EBE0', 3.2),
+    fill(R(8, 18, 48, 6, 3), '#B85A34', 0.7),
+])
+icon('burger', ['burger', 'hamburger', 'burgerfleisch', 'hamburgerfleisch', 'patty', 'patties', 'tätschli', 'hacktätschli'], [
+    fill(E(32, 24, 22, 10), '#8A3A24'), fill(E(32, 22, 22, 9), '#A8492D'),
+    line('M16,20l4,2M26,18l4,2M36,20l4,2M44,24l4,1', '#7A2E1E', 1.6),
+    fill(E(32, 44, 22, 10), '#8A3A24'), fill(E(32, 42, 22, 9), '#A8492D'),
+    line('M16,40l4,2M26,38l4,2M36,40l4,2M44,44l4,1', '#7A2E1E', 1.6),
+])
+icon('hackbaellchen', ['hackbällchen', 'hackbaellchen', 'fleischbällchen', 'köttbullar', 'chügeli', 'fleischkügeli', 'polpette'], [
+    fill(E(32, 50, 26, 7), '#E9E2D6'),
+    fill(C(18, 40, 9), '#8A4A2E'), fill(C(36, 42, 9), '#9A5636'), fill(C(48, 32, 8), '#8A4A2E'), fill(C(28, 28, 8), '#9A5636'),
+    shine(C(15, 37, 2), 0.3), shine(C(33, 39, 2), 0.3), shine(C(45, 29, 2), 0.3), shine(C(25, 25, 2), 0.3),
+])
+icon('speckwuerfeli', ['speckwürfeli', 'speckwuerfeli', 'speckwürfel', 'lardons', 'speckstreifen', 'pancetta'], [
+    fill(R(10, 14, 14, 14, 2), '#E88A8A'), fill(R(10, 19, 14, 3, 0), FAT),
+    fill(R(30, 12, 14, 14, 2), '#D9775A'), fill(R(30, 17, 14, 3, 0), FAT),
+    fill(R(44, 30, 12, 12, 2), '#E88A8A'), fill(R(44, 34, 12, 3, 0), FAT),
+    fill(R(16, 34, 14, 14, 2), '#D9775A'), fill(R(16, 39, 14, 3, 0), FAT),
+    fill(R(32, 44, 14, 14, 2), '#E88A8A'), fill(R(32, 49, 14, 3, 0), FAT),
+])
+icon('fleischkaese', ['fleischkäse', 'fleischkaese', 'leberkäse', 'leberkaese', 'fleischkäsebrot'], [
+    fill(P((8, 30), (20, 18), (56, 18), (44, 30)), '#B5642E'),
+    fill(R(8, 30, 36, 20, 2), '#E99A86'),
+    fill(P((44, 30), (56, 18), (56, 38), (44, 50)), '#D9846E'),
+    fill(R(8, 30, 36, 4, 0), '#B5642E'),
+    fill(C(18, 40, 1.2), '#C96E58'), fill(C(30, 44, 1.2), '#C96E58'), fill(C(36, 38, 1.2), '#C96E58'),
 ])

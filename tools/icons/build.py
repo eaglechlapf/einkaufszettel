@@ -20,9 +20,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 # Zusätzliche Suchbegriffe (Schweizer Bezeichnungen) für vorhandene Bilder
 EXTRA_KEYWORDS = {
     'sahne': ['rahm', 'halbrahm', 'vollrahm', 'kaffeerahm', 'doppelrahm', 'sauerrahm', 'saucenhalbrahm'],
-    'haehnchen': ['poulet', 'pouletbrust', 'pouletschenkel', 'trute', 'trutenbrust'],
+    'haehnchen': ['pouletschenkel', 'pouletflügeli', 'chicken wings', 'drumsticks', 'trute'],
     'hackfleisch': ['gehacktes', 'hackfleisch'],
-    'fleisch': ['geschnetzeltes', 'kotelett', 'plätzli', 'entrecote', 'voressen'],
+    'fleisch': ['fleisch', 'grillfleisch'],
     'schinken': ['bündnerfleisch', 'buendnerfleisch', 'trockenfleisch', 'rohschinken', 'hinterschinken', 'mostbröckli'],
     'wurst': ['bratwurst', 'kalbsbratwurst', 'wienerli', 'salsiz', 'salami'],
     'broetchen': ['weggli', 'bürli', 'buerli', 'mutschli', 'silserli', 'tessinerbrot'],
@@ -79,7 +79,13 @@ CATALOG = [
     # Fleisch, Fisch & Vegi
     ('Cervelat', 'cervelat'), ('Kalbsbratwurst', 'bratwurst'), ('Wienerli', 'wienerli'), ('Landjäger', 'landjaeger'),
     ('Salami', 'salami'), ('Schinken', 'schinken'), ('Bündnerfleisch', 'schinken'), ('Speck', 'schinken'),
-    ('Poulet', 'haehnchen'), ('Geschnetzeltes', 'geschnetzeltes'), ('Plätzli', 'schnitzel'), ('Cordon bleu', 'schnitzel'), ('Gehacktes', 'hackfleisch'), ('Steak', 'fleisch'),
+    ('Poulet', 'poulet'), ('Pouletbrust', 'pouletbrust'), ('Pouletschenkel', 'haehnchen'), ('Trutenbrust', 'pouletbrust'),
+    ('Rindsteak', 'rindsteak'), ('Entrecôte', 'entrecote'), ('Rindsfilet', 'entrecote'), ('Rindsbraten', 'braten'),
+    ('Schweinskotelett', 'kotelett'), ('Schweinsbraten', 'braten'), ('Spareribs', 'spareribs'), ('Kalbfleisch', 'kalbfleisch'),
+    ('Kalbsplätzli', 'kalbfleisch'), ('Lamm', 'lamm'), ('Voressen', 'voressen'), ('Gulasch', 'voressen'), ('Siedfleisch', 'voressen'),
+    ('Geschnetzeltes', 'geschnetzeltes'), ('Fondue chinoise', 'geschnetzeltes'), ('Plätzli', 'schnitzel'), ('Cordon bleu', 'schnitzel'),
+    ('Gehacktes', 'hackfleisch'), ('Hackbällchen', 'hackbaellchen'), ('Burger', 'burger'), ('Speckwürfeli', 'speckwuerfeli'),
+    ('Fleischkäse', 'fleischkaese'),
     ('Fisch', 'fisch'), ('Lachs', 'lachs'), ('Räucherlachs', 'lachs'), ('Crevetten', 'crevetten'), ('Tofu', 'tofu'),
     # Vorrat
     ('Teigwaren', 'nudeln'), ('Spaghetti', 'spaghetti'), ('Tagliatelle', 'spaghetti'), ('Fusilli', 'fusilli'), ('Hörnli', 'hoernli'), ('Älplermagronen', 'hoernli'), ('Penne', 'penne'), ('Farfalle', 'farfalle'), ('Lasagne', 'lasagne'), ('Spätzli', 'spaetzli'), ('Knöpfli', 'spaetzli'), ('Ravioli', 'ravioli'), ('Tortellini', 'ravioli'), ('Gnocchi', 'gnocchi'), ('Reis', 'reis'),
