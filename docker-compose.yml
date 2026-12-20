@@ -1,31 +1,30 @@
-# Einkaufszettel – Docker Compose (auch für Portainer: Stacks → Add stack → Repository)
+# Einkaufszettel – Docker Compose
+# Portainer: Stacks → Add stack → Repository. Alle Werte unten lassen sich dort unter
+# "Environment variables" setzen (Vorlage: .env.example). Ohne Angaben gelten die Standardwerte.
 services:
   einkaufszettel:
     build: ./server
     image: einkaufszettel:latest
-    container_name: einkaufszettel
+    container_name: ${CONTAINER_NAME:-einkaufszettel}
     restart: unless-stopped
     ports:
-      # Nur im Heimnetz/hinter Reverse Proxy freigeben. Läuft der Proxy auf demselben Host,
-      # besser "127.0.0.1:28100:28100" verwenden, damit der Port nicht direkt erreichbar ist.
-      # Links der Port auf dem Host (frei wählbar), rechts der Port im Container
-      - "28100:28100"
+      # HOST_BIND=127.0.0.1, wenn nur nginx auf demselben Host zugreifen soll
+      - "${HOST_BIND:-0.0.0.0}:${HOST_PORT:-28100}:28100"
+    networks:
+      - einkaufszettel-net
     volumes:
       - einkaufszettel-data:/data
     environment:
-      INSTANCE_NAME: "Einkaufszettel"
-      # Optional: Admin-Konto beim Start anlegen (Passwort mind. 12 Zeichen).
-      # Ohne diese Angaben wird der erste registrierte Benutzer Admin.
-      # ADMIN_USERNAME: "admin"
-      # ADMIN_PASSWORD: "ein-langes-sicheres-passwort"
-      # Selbstregistrierung erzwingen an/aus (sonst im Admin-Bereich umschaltbar)
-      # REGISTRATION_OPEN: "false"
-      # Echte Client-IP (für Rate-Limits) aus X-Forwarded-For nur von diesen Proxys übernehmen.
-      # "loopback, uniquelocal" = nginx auf demselben Host oder in einem Docker-/Heimnetz.
-      # Steht kein Proxy davor: "false".
-      TRUST_PROXY: "loopback, uniquelocal"
-      # Sitzungen verfallen nach so vielen Tagen ohne Nutzung
-      SESSION_TTL_DAYS: "90"
+      INSTANCE_NAME: ${INSTANCE_NAME:-Einkaufszettel}
+      # Admin-Konto beim Start anlegen (Passwort mind. 12 Zeichen). Leer = erster registrierter Benutzer wird Admin.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # "true"/"false" erzwingt die Selbstregistrierung, leer = im Admin-Bereich umschaltbar
+      REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
+      # Von welchen Proxys die echte Client-IP (X-Forwarded-For) übernommen wird
+      TRUST_PROXY: ${TRUST_PROXY:-loopback, uniquelocal}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-90}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
 
     # ---------- Härtung ----------
     user: "1000:1000"                # kein root im Container
@@ -37,13 +36,20 @@ services:
     security_opt:
       - no-new-privileges:true       # keine Rechteausweitung (setuid etc.)
     pids_limit: 100
-    mem_limit: 256m
+    mem_limit: ${MEM_LIMIT:-256m}
     cpus: 1.0
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  einkaufszettel-net:
+    # Name des Docker-Netzwerks, z. B. das Netz deines nginx-Containers
+    name: ${DOCKER_NETWORK:-einkaufszettel}
+    # true = vorhandenes Netzwerk verwenden (muss schon existieren), false = Compose legt es an
+    external: ${DOCKER_NETWORK_EXTERNAL:-false}
 
 volumes:
   einkaufszettel-data:

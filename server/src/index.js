@@ -25,8 +25,9 @@ if (ADMIN_USERNAME && ADMIN_PASSWORD) {
     db.prepare('UPDATE users SET is_admin = 1, disabled = 0 WHERE id = ?').run(existing.id);
   }
 }
-if (process.env.REGISTRATION_OPEN !== undefined) {
-  setSetting(db, 'registration_open', process.env.REGISTRATION_OPEN === 'true');
+const regOpen = (process.env.REGISTRATION_OPEN || '').trim().toLowerCase();
+if (regOpen === 'true' || regOpen === 'false') {
+  setSetting(db, 'registration_open', regOpen === 'true');
 }
 if (process.env.INSTANCE_NAME) setSetting(db, 'instance_name', process.env.INSTANCE_NAME);
 

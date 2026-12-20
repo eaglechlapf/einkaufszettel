@@ -31,16 +31,32 @@ Die Daten liegen im Docker-Volume `einkaufszettel-data` (Datei `einkaufszettel.d
 
 ### Einstellungen (Umgebungsvariablen)
 
+Alle Werte der `docker-compose.yml` lassen sich über Umgebungsvariablen setzen: in Portainer unter *Environment variables* (oder „Load variables from .env file“ mit der Vorlage [`.env.example`](.env.example)), auf der Kommandozeile über eine `.env`-Datei neben der Compose-Datei.
+
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `PORT` | `28100` | Port im Container |
-| `DB_PATH` | `/data/einkaufszettel.db` | Pfad der Datenbank |
+| `DOCKER_NETWORK` | `einkaufszettel` | Name des Docker-Netzwerks, z. B. das Netz deines nginx |
+| `DOCKER_NETWORK_EXTERNAL` | `false` | `true` = bestehendes Netzwerk verwenden, `false` = Netzwerk wird angelegt |
+| `HOST_PORT` | `28100` | Port auf dem Host |
+| `HOST_BIND` | `0.0.0.0` | `127.0.0.1`, wenn nur nginx auf demselben Host zugreifen soll |
+| `CONTAINER_NAME` | `einkaufszettel` | Name des Containers (auch Hostname im Docker-Netz) |
 | `INSTANCE_NAME` | `Einkaufszettel` | Angezeigter Name |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen) |
-| `REGISTRATION_OPEN` | – | `true`/`false` überschreibt beim Start die Einstellung aus dem Admin-Bereich |
-| `TRUST_PROXY` | `false` | Von welchen Proxys `X-Forwarded-For` übernommen wird, z. B. `loopback, uniquelocal` |
+| `REGISTRATION_OPEN` | – | `true`/`false` erzwingt die Selbstregistrierung, leer = im Admin-Bereich umschaltbar |
+| `TRUST_PROXY` | `loopback, uniquelocal` | Von welchen Proxys `X-Forwarded-For` übernommen wird; `false`, wenn kein Proxy davor steht |
 | `SESSION_TTL_DAYS` | `90` | Sitzungen verfallen nach so vielen Tagen ohne Nutzung |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
+| `MEM_LIMIT` | `256m` | Speicherlimit des Containers |
+
+Beispiel: Container ins bestehende Netz `nginx-net` hängen und den Port nur lokal öffnen:
+
+```
+DOCKER_NETWORK=nginx-net
+DOCKER_NETWORK_EXTERNAL=true
+HOST_BIND=127.0.0.1
+```
+
+nginx erreicht den Dienst dann im selben Netz über `http://einkaufszettel:28100`.
 
 ### Hinter nginx (HTTPS)
 
