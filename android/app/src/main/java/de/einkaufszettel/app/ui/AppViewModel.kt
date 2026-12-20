@@ -14,6 +14,8 @@ import de.einkaufszettel.app.data.ShoppingList
 import de.einkaufszettel.app.data.User
 import de.einkaufszettel.app.data.normalizeServerUrl
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +68,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val messages: SharedFlow<String> = _messages
 
     val serverUrl: String get() = api.baseUrl
+
+    /** Design: "system", "light" or "dark" */
+    val themeMode: StateFlow<String> = store.themeMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "system")
+
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch { store.setThemeMode(mode) }
+    }
 
     init {
         viewModelScope.launch {

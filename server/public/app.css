@@ -13,12 +13,17 @@
   --tile-done: #e4e8e2;
   --tile-done-text: #4b554e;
   --danger: #c0392b;
+  --topbar: #1f8a5b;
+  --on-topbar: #ffffff;
+  --badge-bg: #ffffff;
+  --badge-fg: #176b46;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.05);
   color-scheme: light dark;
 }
+/* Dunkles Design: automatisch nach System-Einstellung oder fest über <html data-theme="dark"> */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #111412;
     --surface: #1a1e1b;
     --surface-2: #232925;
@@ -32,8 +37,44 @@
     --tile-done: #2a312c;
     --tile-done-text: #b5c0b8;
     --shadow: none;
+    --topbar: #18211c;
+    --on-topbar: #e8ece9;
+    --badge-bg: #3bb97f;
+    --badge-fg: #08110c;
+    color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+    --bg: #111412;
+  --surface: #1a1e1b;
+  --surface-2: #232925;
+  --text: #e8ece9;
+  --muted: #9aa69e;
+  --border: #2e3631;
+  --primary: #3bb97f;
+  --primary-strong: #5fd39b;
+  --on-primary: #08110c;
+  --tile: #d9544a;
+  --tile-done: #2a312c;
+  --tile-done-text: #b5c0b8;
+  --shadow: none;
+  --topbar: #18211c;
+  --on-topbar: #e8ece9;
+  --badge-bg: #3bb97f;
+  --badge-fg: #08110c;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
+
+.theme-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.theme-switch button {
+  border: none; background: transparent; padding: 8px 14px; cursor: pointer; font-weight: 600; color: var(--muted);
+}
+.theme-switch button + button { border-left: 1px solid var(--border); }
+.theme-switch button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.auth-theme { display: flex; justify-content: center; }
+.auth-theme .theme-switch button { padding: 6px 12px; }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
@@ -51,10 +92,10 @@ a { color: var(--primary); }
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 12px;
   padding: 12px 20px; padding-top: max(12px, env(safe-area-inset-top));
-  background: var(--primary); color: var(--on-primary);
+  background: var(--topbar); color: var(--on-topbar); border-bottom: 1px solid var(--border);
 }
 .topbar h1 { font-size: 1.15rem; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topbar a, .topbar button.icon { color: var(--on-primary); }
+.topbar a, .topbar button.icon { color: var(--on-topbar); }
 .topbar nav { display: flex; gap: 4px; }
 .topbar nav a {
   text-decoration: none; padding: 8px 12px; border-radius: 999px; font-weight: 500; font-size: .95rem; position: relative;
@@ -62,7 +103,7 @@ a { color: var(--primary); }
 .topbar nav a.active, .topbar nav a:hover { background: rgba(255,255,255,.18); }
 .badge {
   display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px;
-  border-radius: 999px; background: #fff; color: var(--primary-strong); font-size: .75rem; font-weight: 700; margin-left: 4px;
+  border-radius: 999px; background: var(--badge-bg); color: var(--badge-fg); font-size: .75rem; font-weight: 700; margin-left: 4px;
 }
 main { max-width: 960px; margin: 0 auto; padding: 20px; padding-bottom: 80px; }
 .center { min-height: 100%; display: grid; place-items: center; padding: 20px; }
@@ -208,6 +249,7 @@ dialog .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; paddin
   .topbar { padding: 10px 12px; }
   .topbar nav a { padding: 8px 9px; font-size: .88rem; }
   .topbar nav a .txt { display: none; }
+  .topbar button.icon { width: 36px; height: 36px; }
   .add-bar { top: 58px; flex-wrap: wrap; }
   .add-bar input[name=name] { flex-basis: 100%; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }

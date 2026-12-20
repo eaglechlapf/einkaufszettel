@@ -35,10 +35,10 @@ private val DarkColors = darkColorScheme(
 
 @Composable
 fun EinkaufszettelTheme(
+    dark: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val dark = isSystemInDarkTheme()
     val colors = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val ctx = LocalContext.current

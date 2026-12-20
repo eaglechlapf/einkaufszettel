@@ -11,7 +11,7 @@ Selbst gehostete Einkaufslisten-App als Ersatz für Bring!: ein Server im Docker
 - Live-Synchronisation über WebSocket: Änderungen erscheinen sofort bei allen Mitgliedern (Web und App)
 - Administration im Browser: Statistiken, Benutzer anlegen, sperren, löschen, Passwort zurücksetzen, Adminrechte vergeben, Selbstregistrierung ein/aus, Name der Instanz
 - Eine Datei als Datenbank (SQLite), keine weiteren Dienste nötig
-- Dunkler Modus in Web und App, die App nutzt unter Android 12+ die Systemfarben
+- Dark-Mode in Web und App: wählbar zwischen System, Hell und Dunkel (Konto-Seite bzw. Anmeldeseite), die App nutzt unter Android 12+ die Systemfarben
 
 ## Server starten (Docker)
 

@@ -13,6 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.size
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +51,7 @@ fun AccountScreen(vm: AppViewModel, me: User) {
     var current by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
     val uri = LocalUriHandler.current
+    val themeMode by vm.themeMode.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -72,6 +81,28 @@ fun AccountScreen(vm: AppViewModel, me: User) {
                     Button(enabled = displayName.isNotBlank() && displayName != me.displayName, onClick = { vm.updateDisplayName(displayName.trim()) }) {
                         Text("Speichern")
                     }
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Design", style = MaterialTheme.typography.titleMedium)
+                    val modes = listOf(
+                        Triple("system", "System", Icons.Filled.BrightnessAuto),
+                        Triple("light", "Hell", Icons.Filled.LightMode),
+                        Triple("dark", "Dunkel", Icons.Filled.DarkMode),
+                    )
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        modes.forEachIndexed { i, (key, label, icon) ->
+                            SegmentedButton(
+                                selected = themeMode == key,
+                                onClick = { vm.setThemeMode(key) },
+                                shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                                icon = { Icon(icon, null, Modifier.size(18.dp)) },
+                            ) { Text(label) }
+                        }
+                    }
+                    Text("„System“ folgt der Einstellung deines Handys.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Card(Modifier.fillMaxWidth()) {

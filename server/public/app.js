@@ -77,6 +77,23 @@ function promptDialog(title, label, value = '', okLabel = 'Speichern') {
   });
 }
 
+// ---------- design (hell / dunkel / system) ----------
+const THEMES = [['system', '🖥️ System'], ['light', '☀️ Hell'], ['dark', '🌙 Dunkel']];
+const currentTheme = () => localStorage.getItem('theme') || 'system';
+function applyTheme(t) {
+  if (t === 'system') { localStorage.removeItem('theme'); document.documentElement.removeAttribute('data-theme'); }
+  else { localStorage.setItem('theme', t); document.documentElement.setAttribute('data-theme', t); }
+}
+function themeSwitch(compact = false) {
+  return `<div class="theme-switch" role="group" aria-label="Design">${THEMES.map(([k, l]) =>
+    `<button type="button" data-theme-set="${k}" aria-pressed="${currentTheme() === k}" title="${l.split(' ')[1]}">${compact ? l.split(' ')[0] : l}</button>`).join('')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-theme-set]'); if (!b) return;
+  applyTheme(b.dataset.themeSet);
+  document.querySelectorAll('[data-theme-set]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.themeSet === currentTheme())));
+});
+
 // ---------- live updates ----------
 function connectWs() {
   if (!state.token || state.ws) return;
@@ -155,6 +172,7 @@ function viewAuth(mode) {
       <div class="error"></div>
       <button class="btn block">${reg ? 'Registrieren' : 'Anmelden'}</button>
       ${state.config.registrationOpen ? `<p class="muted" style="text-align:center;margin:0">${reg ? 'Schon ein Konto? <a href="#/login">Anmelden</a>' : 'Noch kein Konto? <a href="#/register">Registrieren</a>'}</p>` : ''}
+      <div class="auth-theme">${themeSwitch(true)}</div>
     </form></div>`;
   const form = $app.querySelector('form');
   form.onsubmit = async (e) => {
@@ -425,6 +443,9 @@ async function viewAccount() {
       <p class="muted" style="margin:0">Benutzername: <b>@${esc(me.username)}</b> – andere laden dich mit diesem Namen ein.</p>
       <form class="row" data-profile><label class="field grow"><span>Anzeigename</span><input type="text" name="displayName" value="${esc(me.displayName)}" required maxlength="60"></label>
       <button class="btn" style="align-self:flex-end">Speichern</button></form></div>
+    <div class="card stack"><h2>Design</h2>
+      <p class="muted" style="margin:0">„System“ folgt der Einstellung deines Geräts.</p>
+      <div>${themeSwitch()}</div></div>
     <div class="card stack"><h2>Passwort ändern</h2>
       <form class="stack" data-pw>
         <label class="field"><span>Aktuelles Passwort</span><input type="password" name="currentPassword" autocomplete="current-password" required></label>
