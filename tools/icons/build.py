@@ -58,36 +58,36 @@ EXTRA_KEYWORDS = {
 CATALOG = [
     # Früchte
     ('Äpfel', 'apfel'), ('Bananen', 'banane'), ('Birnen', 'birne'), ('Orangen', 'orange'), ('Mandarinen', 'orange'),
-    ('Zitronen', 'zitrone'), ('Trauben', 'trauben'), ('Erdbeeren', 'erdbeere'), ('Kirschen', 'kirschen'),
+    ('Zitronen', 'zitrone'), ('Trauben', 'trauben'), ('Erdbeeren', 'erdbeere'), ('Kirschen', 'kirschen'), ('Zwetschgen', 'zwetschgen'), ('Heidelbeeren', 'heidelbeeren'), ('Himbeeren', 'himbeeren'), ('Mango', 'mango'),
     ('Aprikosen', 'pfirsich'), ('Pfirsiche', 'pfirsich'), ('Ananas', 'ananas'), ('Wassermelone', 'melone'),
     ('Kiwi', 'kiwi'), ('Avocado', 'avocado'),
     # Gemüse
-    ('Tomaten', 'tomate'), ('Cherrytomaten', 'tomate'), ('Gurke', 'gurke'), ('Zucchetti', 'gurke'),
+    ('Tomaten', 'tomate'), ('Cherrytomaten', 'tomate'), ('Gurke', 'gurke'), ('Zucchetti', 'zucchetti'), ('Aubergine', 'aubergine'), ('Kürbis', 'kuerbis'), ('Spargel', 'spargel'),
     ('Rüebli', 'karotte'), ('Kartoffeln', 'kartoffel'), ('Zwiebeln', 'zwiebel'), ('Knoblauch', 'knoblauch'),
-    ('Peperoni', 'paprika'), ('Kopfsalat', 'salat'), ('Nüsslisalat', 'salat'), ('Spinat', 'salat'),
-    ('Broccoli', 'brokkoli'), ('Blumenkohl', 'brokkoli'), ('Mais', 'mais'), ('Champignons', 'pilze'),
+    ('Peperoni', 'paprika'), ('Kopfsalat', 'salat'), ('Nüsslisalat', 'nuesslisalat'), ('Spinat', 'salat'),
+    ('Broccoli', 'brokkoli'), ('Blumenkohl', 'blumenkohl'), ('Mais', 'mais'), ('Champignons', 'pilze'),
     ('Chili', 'chili'), ('Lauch', 'lauch'), ('Fenchel', 'lauch'), ('Randen', 'randen'), ('Ingwer', 'kartoffel'),
     # Brot & Backwaren
-    ('Brot', 'brot'), ('Ruchbrot', 'brot'), ('Zopf', 'zopf'), ('Weggli', 'broetchen'), ('Bürli', 'broetchen'),
-    ('Gipfeli', 'gipfeli'), ('Baguette', 'baguette'), ('Toastbrot', 'toast'), ('Laugenbrezel', 'brezel'),
+    ('Brot', 'brot'), ('Ruchbrot', 'ruchbrot'), ('Vollkornbrot', 'vollkornbrot'), ('Tessinerbrot', 'tessinerbrot'), ('Zopf', 'zopf'), ('Weggli', 'broetchen'), ('Bürli', 'buerli'),
+    ('Gipfeli', 'gipfeli'), ('Laugengipfeli', 'laugengipfeli'), ('Baguette', 'baguette'), ('Toastbrot', 'toast'), ('Laugenbrezel', 'brezel'),
     ('Guetzli', 'kekse'), ('Wähe', 'kuchen'),
     # Milchprodukte & Eier
-    ('Milch', 'milch'), ('Halbrahm', 'sahne'), ('Vollrahm', 'sahne'), ('Kaffeerahm', 'sahne'), ('Butter', 'butter'),
+    ('Milch', 'milch'), ('Halbrahm', 'sahne'), ('Vollrahm', 'sahne'), ('Kaffeerahm', 'kaffeerahm'), ('Hafermilch', 'hafermilch'), ('Butter', 'butter'),
     ('Käse', 'kaese'), ('Gruyère', 'kaese'), ('Emmentaler', 'kaese'), ('Appenzeller', 'kaese'),
-    ('Raclettekäse', 'fondue'), ('Fondue', 'fondue'), ('Mozzarella', 'kaese'), ('Reibkäse', 'kaese'),
+    ('Raclettekäse', 'raclette'), ('Vacherin', 'kaeselaib'), ('Tête de Moine', 'kaeselaib'), ('Fondue', 'fondue'), ('Mozzarella', 'mozzarella'), ('Reibkäse', 'reibkaese'), ('Parmesan', 'reibkaese'),
     ('Jogurt', 'joghurt'), ('Quark', 'quark'), ('Hüttenkäse', 'quark'), ('Eier', 'eier'),
     # Fleisch, Fisch & Vegi
-    ('Cervelat', 'cervelat'), ('Bratwurst', 'wurst'), ('Wienerli', 'wurst'), ('Landjäger', 'cervelat'),
-    ('Salami', 'wurst'), ('Schinken', 'schinken'), ('Bündnerfleisch', 'schinken'), ('Speck', 'schinken'),
-    ('Poulet', 'haehnchen'), ('Geschnetzeltes', 'fleisch'), ('Gehacktes', 'hackfleisch'), ('Steak', 'fleisch'),
-    ('Fisch', 'fisch'), ('Lachs', 'fisch'), ('Crevetten', 'fisch'), ('Tofu', 'tofu'),
+    ('Cervelat', 'cervelat'), ('Kalbsbratwurst', 'bratwurst'), ('Wienerli', 'wienerli'), ('Landjäger', 'landjaeger'),
+    ('Salami', 'salami'), ('Schinken', 'schinken'), ('Bündnerfleisch', 'schinken'), ('Speck', 'schinken'),
+    ('Poulet', 'haehnchen'), ('Geschnetzeltes', 'geschnetzeltes'), ('Plätzli', 'schnitzel'), ('Cordon bleu', 'schnitzel'), ('Gehacktes', 'hackfleisch'), ('Steak', 'fleisch'),
+    ('Fisch', 'fisch'), ('Lachs', 'lachs'), ('Räucherlachs', 'lachs'), ('Crevetten', 'crevetten'), ('Tofu', 'tofu'),
     # Vorrat
-    ('Teigwaren', 'nudeln'), ('Spaghetti', 'nudeln'), ('Hörnli', 'nudeln'), ('Spätzli', 'nudeln'), ('Reis', 'reis'),
+    ('Teigwaren', 'nudeln'), ('Spaghetti', 'spaghetti'), ('Tagliatelle', 'spaghetti'), ('Fusilli', 'fusilli'), ('Hörnli', 'hoernli'), ('Älplermagronen', 'hoernli'), ('Penne', 'penne'), ('Farfalle', 'farfalle'), ('Lasagne', 'lasagne'), ('Spätzli', 'spaetzli'), ('Knöpfli', 'spaetzli'), ('Ravioli', 'ravioli'), ('Tortellini', 'ravioli'), ('Gnocchi', 'gnocchi'), ('Reis', 'reis'),
     ('Mehl', 'mehl'), ('Zucker', 'zucker'), ('Salz', 'salz'), ('Pfeffer', 'pfeffer'), ('Bouillon', 'pfeffer'),
     ('Öl', 'oel'), ('Olivenöl', 'olivenoel'), ('Essig', 'essig'), ('Honig', 'honig'), ('Konfitüre', 'marmelade'),
     ('Pesto', 'pesto'), ('Tomatensauce', 'tomatensosse'), ('Pelati', 'tomatensosse'), ('Ketchup', 'ketchup'),
     ('Senf', 'senf'), ('Mayonnaise', 'senf'), ('Müesli', 'muesli'), ('Birchermüesli', 'muesli'),
-    ('Cornflakes', 'cornflakes'), ('Haferflocken', 'haferflocken'), ('Kaffee', 'kaffee'), ('Tee', 'tee'),
+    ('Cornflakes', 'cornflakes'), ('Haferflocken', 'haferflocken'), ('Kaffee', 'kaffee'), ('Kaffeebohnen', 'kaffeebohnen'), ('Kaffeekapseln', 'kaffeekapseln'), ('Tee', 'tee'),
     ('Kakaopulver', 'kakao'), ('Schoggi', 'schokolade'), ('Chips', 'chips'), ('Nüsse', 'nuesse'),
     # Tiefkühl
     ('Glace', 'eis'), ('Tiefkühlpizza', 'pizza'), ('Pommes Frites', 'tiefkuehl'), ('Fischstäbli', 'tiefkuehl'),
@@ -154,9 +154,13 @@ def to_vector(shapes):
 def keyword_index():
     """Suchbegriff → Bild. Längere Begriffe zuerst, damit 'olivenöl' vor 'öl' greift."""
     idx = {}
-    for key, ic in ICONS.items():
-        for k in ic['keywords'] + EXTRA_KEYWORDS.get(key, []):
+    # Reihenfolge = Priorität: Zusatzbegriffe < Bild-Begriffe (spätere, spezifischere Bilder gewinnen) < Katalognamen
+    for key, words in EXTRA_KEYWORDS.items():
+        for k in words:
             idx.setdefault(norm(k), key)
+    for key, ic in ICONS.items():
+        for k in ic['keywords']:
+            idx[norm(k)] = key
     for name, key in CATALOG:
         idx[norm(name)] = key
     return sorted(idx.items(), key=lambda kv: -len(kv[0]))

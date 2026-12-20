@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Automatisch erzeugt von tools/icons/build.py – nicht von Hand ändern -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M12,28c0,-10 14,-12 18,-4" android:strokeColor="#FFF2C14E" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M8.5,30a3.5,2.5 0 1,0 7,0a3.5,2.5 0 1,0 -7,0Z" android:fillColor="#FFD49A1F" />
+    <path android:pathData="M34,22c0,-10 14,-12 18,-4" android:strokeColor="#FFF2C14E" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M30.5,24a3.5,2.5 0 1,0 7,0a3.5,2.5 0 1,0 -7,0Z" android:fillColor="#FFD49A1F" />
+    <path android:pathData="M20,48c0,-10 14,-12 18,-4" android:strokeColor="#FFF2C14E" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M16.5,50a3.5,2.5 0 1,0 7,0a3.5,2.5 0 1,0 -7,0Z" android:fillColor="#FFD49A1F" />
+    <path android:pathData="M40,52c2,-10 14,-10 16,-2" android:strokeColor="#FFF2C14E" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M36.5,53a3.5,2.5 0 1,0 7,0a3.5,2.5 0 1,0 -7,0Z" android:fillColor="#FFD49A1F" />
+</vector>

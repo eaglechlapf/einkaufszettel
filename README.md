@@ -7,7 +7,7 @@ Selbst gehostete Einkaufslisten-App als Ersatz für Bring!: ein Server im Docker
 - Mehrere Einkaufslisten pro Benutzer, Artikel als Kacheln mit passenden Symbolen
 - Antippen hakt ab, erneutes Antippen unter „Zuletzt gekauft“ setzt den Artikel wieder auf die Liste
 - Menge/Info pro Artikel (z. B. „2 Liter“), Vorschläge beim Tippen aus einem Schweizer Katalog (Rüebli, Gipfeli, Zopf, Cervelat, Halbrahm, Abfallsäcke …)
-- Über 100 eigene, flache Artikelbilder (SVG), identisch in Web und App; erkannt werden auch Varianten wie „Vollmilch“ oder „Pouletbrust“
+- Über 140 eigene, flache Artikelbilder (inkl. Varianten wie Fusilli, Hörnli, Penne, Ruchbrot, Kalbsbratwurst, Mozzarella) (SVG), identisch in Web und App; erkannt werden auch Varianten wie „Vollmilch“ oder „Pouletbrust“
 - Listen teilen: Benutzer laden sich gegenseitig per Benutzername ein, Einladungen annehmen oder ablehnen, Mitglieder entfernen, Liste verlassen
 - Live-Synchronisation über WebSocket: Änderungen erscheinen sofort bei allen Mitgliedern (Web und App)
 - Administration im Browser: Statistiken, Benutzer anlegen, sperren, löschen, Passwort zurücksetzen, Adminrechte vergeben, Selbstregistrierung ein/aus, Name der Instanz

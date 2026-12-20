@@ -703,3 +703,254 @@ icon('lauch', ['lauch', 'porree', 'frühlingszwiebel', 'fenchel', 'sellerie', 's
     line('M6,58l-2,2M9,59l-1,3M5,55l-3,1', '#C9A27A', 1.4),
 ])
 icon('gipfeli', ['gipfeli', 'gipfel', 'buttergipfeli', 'laugengipfeli'], ICONS['croissant']['shapes'])
+
+# ---------------------------------------------------------------- Varianten
+
+PASTA = '#F2C14E'
+PASTA_D = '#D49A1F'
+
+# Teigwaren
+icon('spaghetti', ['spaghetti', 'spaghettini', 'linguine', 'tagliatelle', 'nudeln lang'], [
+    fill(R(12, 26, 40, 12, 6), '#3B82C4'),
+    line('M14,58l26,-52M19,58l26,-52M24,58l26,-52M29,58l24,-48M18,52l24,-48M23,54l25,-50', PASTA, 2.4),
+    fill(R(12, 26, 40, 12, 6), '#3B82C4'),
+    fill(R(12, 30, 40, 4, 0), SHINE, 0.25),
+])
+icon('fusilli', ['fusilli', 'spirelli', 'spiralen', 'girandole'], [
+    line('M14,18c6,-4 10,4 16,0s10,4 16,0', PASTA_D, 6), line('M14,18c6,-4 10,4 16,0s10,4 16,0', PASTA, 4),
+    line('M16,32c6,-4 10,4 16,0s10,4 16,0', PASTA_D, 6), line('M16,32c6,-4 10,4 16,0s10,4 16,0', PASTA, 4),
+    line('M18,46c6,-4 10,4 16,0s10,4 16,0', PASTA_D, 6), line('M18,46c6,-4 10,4 16,0s10,4 16,0', PASTA, 4),
+    line('M18,14l4,8M26,14l4,8M34,14l4,8M20,28l4,8M28,28l4,8M36,28l4,8M22,42l4,8M30,42l4,8M38,42l4,8', PASTA_D, 1.4),
+])
+icon('hoernli', ['hörnli', 'hoernli', 'magronen', 'älplermagronen', 'maccheroni', 'makkaroni', 'cornetti'], [
+    line('M12,28c0,-10 14,-12 18,-4', PASTA, 7), fill(E(12, 30, 3.5, 2.5), PASTA_D),
+    line('M34,22c0,-10 14,-12 18,-4', PASTA, 7), fill(E(34, 24, 3.5, 2.5), PASTA_D),
+    line('M20,48c0,-10 14,-12 18,-4', PASTA, 7), fill(E(20, 50, 3.5, 2.5), PASTA_D),
+    line('M40,52c2,-10 14,-10 16,-2', PASTA, 7), fill(E(40, 53, 3.5, 2.5), PASTA_D),
+])
+icon('penne', ['penne', 'rigatoni', 'tortiglioni'], [
+    fill(P((10, 26), (34, 14), (40, 24), (16, 36)), PASTA), fill(E(13, 31, 3, 5.5), PASTA_D),
+    fill(P((26, 40), (50, 28), (56, 38), (32, 50)), PASTA), fill(E(29, 45, 3, 5.5), PASTA_D),
+    fill(P((8, 48), (26, 40), (30, 48), (12, 56)), PASTA), fill(E(10, 52, 2.5, 4.5), PASTA_D),
+    line('M18,26l14,-7M34,40l14,-7', PASTA_D, 1.2, 0.7),
+])
+icon('farfalle', ['farfalle', 'schmetterling'], [
+    fill('M8,18c8,-2 16,6 24,14c-8,8 -16,16 -24,14c-4,-8 -4,-20 0,-28Z', PASTA),
+    fill('M56,18c-8,-2 -16,6 -24,14c8,8 16,16 24,14c4,-8 4,-20 0,-28Z', PASTA),
+    fill(E(32, 32, 5, 7), PASTA_D),
+    line('M12,24l6,4M12,40l6,-4M52,24l-6,4M52,40l-6,-4', PASTA_D, 1.4),
+])
+icon('lasagne', ['lasagne', 'lasagneblätter', 'cannelloni'], [
+    fill(R(10, 14, 40, 14, 2), PASTA), line('M10,14c4,2 8,-2 12,0s8,-2 12,0s8,-2 12,0s4,0 4,0', PASTA_D, 1.6),
+    fill(R(14, 26, 40, 14, 2), '#F5CE68'), line('M14,26c4,2 8,-2 12,0s8,-2 12,0s8,-2 12,0s4,0 4,0', PASTA_D, 1.6),
+    fill(R(10, 38, 40, 14, 2), PASTA), line('M10,38c4,2 8,-2 12,0s8,-2 12,0s8,-2 12,0s4,0 4,0', PASTA_D, 1.6),
+    shade(R(10, 48, 40, 4, 0), 0.08),
+])
+icon('spaetzli', ['spätzli', 'spaetzli', 'knöpfli', 'knoepfli', 'spätzle'], [
+    fill(E(32, 46, 24, 10), '#3B82C4'), fill(E(32, 42, 22, 7), '#E3EEF8'),
+    line('M16,38c3,-4 5,2 8,-2M26,34c3,-4 5,2 8,-2M36,38c3,-4 5,2 8,-2M20,30c3,-4 5,2 8,-2M32,28c3,-4 5,2 8,-2M24,42c3,-4 5,2 8,-2M38,44c3,-3 4,1 6,-1', PASTA, 4),
+])
+icon('ravioli', ['ravioli', 'tortellini', 'tortelloni', 'agnolotti', 'teigtaschen'], [
+    fill(R(8, 12, 22, 22, 3), PASTA), fill(R(12, 16, 14, 14, 3), '#F7D87C'),
+    fill(R(34, 12, 22, 22, 3), PASTA), fill(R(38, 16, 14, 14, 3), '#F7D87C'),
+    fill('M14,54c-4,-6 0,-14 8,-14c6,0 10,4 10,8c4,-4 10,-4 12,0c2,4 -2,8 -6,8c-2,4 -8,6 -14,4c-4,2 -8,0 -10,-6Z', PASTA),
+    line('M8,12v22M30,12v22M8,12h22M8,34h22M34,12v22M56,12v22M34,12h22M34,34h22', PASTA_D, 1.2, 0.6),
+])
+icon('gnocchi', ['gnocchi', 'gnocchetti'], [
+    fill(E(18, 24, 9, 7), '#F2DFAE'), fill(E(40, 22, 9, 7), '#F2DFAE'), fill(E(28, 40, 9, 7), '#F2DFAE'), fill(E(48, 42, 9, 7), '#F2DFAE'),
+    line('M12,22h12M14,26h8M34,20h12M36,24h8M22,38h12M24,42h8M42,40h12M44,44h8', '#D4B676', 1.4),
+])
+
+# Brot
+icon('ruchbrot', ['ruchbrot', 'bauernbrot', 'pfünderli', 'roggenbrot', 'sauerteigbrot', 'brot dunkel'], [
+    fill(E(32, 38, 26, 18), '#8A5A2B'),
+    shade('M6,40c2,9 12,16 26,16s24,-7 26,-16c-4,6 -14,10 -26,10s-22,-4 -26,-10Z', 0.15),
+    line('M18,28l28,12M18,40l28,-12', '#D9B37A', 2.6),
+    fill(C(20, 34, 1), '#F2E6D3'), fill(C(30, 30, 1), '#F2E6D3'), fill(C(42, 36, 1), '#F2E6D3'), fill(C(34, 44, 1), '#F2E6D3'),
+])
+icon('vollkornbrot', ['vollkornbrot', 'körnerbrot', 'kornbrot', 'dinkelbrot', 'mehrkornbrot'], [
+    fill('M8,34c0,-10 10,-18 24,-18s24,8 24,18v14a6,6 0 0,1 -6,6h-36a6,6 0 0,1 -6,-6Z', '#7A4E2B'),
+    shade('M8,44h48v4a6,6 0 0,1 -6,6h-36a6,6 0 0,1 -6,-6Z', 0.15),
+    fill(E(18, 26, 1.8, 1), '#E9D9B8'), fill(E(26, 22, 1.8, 1), '#E9D9B8'), fill(E(34, 24, 1.8, 1), '#E9D9B8'),
+    fill(E(42, 22, 1.8, 1), '#E9D9B8'), fill(E(48, 28, 1.8, 1), '#E9D9B8'), fill(E(22, 32, 1.8, 1), '#E9D9B8'),
+    fill(E(30, 30, 1.8, 1), '#E9D9B8'), fill(E(38, 31, 1.8, 1), '#E9D9B8'), fill(E(14, 34, 1.8, 1), '#E9D9B8'),
+])
+icon('buerli', ['bürli', 'buerli', 'pariserbürli', 'silserli', 'mutschli brot'], [
+    fill(E(20, 42, 13, 11), '#B97A3E'), fill(E(44, 42, 13, 11), '#B97A3E'), fill(E(32, 26, 13, 11), '#C98A4B'),
+    fill(E(20, 40, 8, 4), '#E9C79A', 0.8), fill(E(44, 40, 8, 4), '#E9C79A', 0.8), fill(E(32, 24, 8, 4), '#F0D5AE', 0.8),
+])
+icon('tessinerbrot', ['tessinerbrot', 'tessiner', 'pain paillasse', 'paillasse'], [
+    fill(E(12, 34, 8, 12), '#D9984F'), fill(E(24, 34, 8, 13), '#E0A55E'), fill(E(36, 34, 8, 13), '#D9984F'),
+    fill(E(48, 34, 8, 12), '#E0A55E'),
+    shade('M4,38c2,8 6,12 8,12h40c4,0 6,-4 8,-12c-2,6 -6,9 -8,9h-40c-3,0 -6,-3 -8,-9Z', 0.12),
+    shine(E(24, 28, 3, 1.5), 0.35), shine(E(48, 28, 3, 1.5), 0.35),
+])
+icon('laugengipfeli', ['laugengipfeli', 'laugenbrötchen', 'laugenweggli', 'laugenbrezel'], [
+    fill('M6,40c2,-6 8,-8 12,-6l-2,-8c4,-2 8,-2 10,0l2,-6c4,-2 8,-2 12,0l2,6c2,-2 6,-2 10,0l-2,8c4,-2 10,0 12,6c-6,4 -14,6 -20,4c-4,4 -12,4 -16,0c-6,2 -14,0 -20,-4Z', '#7A4012'),
+    line('M18,34c1,4 2,7 4,10M26,26c0,6 1,12 3,18M38,26c0,6 -1,12 -3,18M46,34c-1,4 -2,7 -4,10', '#4E280A', 2),
+    fill(C(24, 32, 1), '#FFFFFF'), fill(C(34, 28, 1), '#FFFFFF'), fill(C(40, 36, 1), '#FFFFFF'), fill(C(30, 40, 1), '#FFFFFF'),
+])
+
+# Käse
+icon('mozzarella', ['mozzarella', 'burrata', 'mozzarelline', 'büffelmozzarella'], [
+    fill(E(32, 48, 24, 8), '#3B82C4'),
+    fill(C(32, 34, 16), '#FFFFFF'),
+    shade('M44,24c4,3 6,7 6,12c0,9 -8,16 -18,16c-4,0 -7,-1 -10,-3c14,2 26,-10 22,-25Z', 0.08),
+    fill('M26,20c2,-4 10,-4 12,0c-2,2 -10,2 -12,0Z', '#EDEDED'),
+    fill(C(46, 20, 3), '#3E8E41'),
+])
+icon('raclette', ['raclette', 'raclettekäse', 'raclettescheiben'], [
+    fill(R(8, 38, 48, 12, 2), '#E9A23B'),
+    fill(P((8, 38), (14, 30), (50, 30), (56, 38)), '#F7D96B'),
+    fill(P((10, 30), (16, 22), (48, 22), (54, 30)), '#F9E08C'),
+    fill(P((12, 22), (18, 14), (46, 14), (52, 22)), '#FBE7A1'),
+    fill(C(20, 44, 2), '#C98A1E'), fill(C(34, 46, 2), '#C98A1E'), fill(C(46, 43, 2), '#C98A1E'),
+])
+icon('kaeselaib', ['vacherin', 'tête de moine', 'tete de moine', 'mutschli', 'tomme', 'camembert', 'brie', 'weichkäse', 'tilsiter'], [
+    fill(E(32, 42, 24, 10), '#D9A520'),
+    fill(R(8, 30, 48, 12, 0), '#D9A520'),
+    fill(E(32, 30, 24, 10), '#F7D96B'),
+    fill(P((32, 30), (56, 30), (54, 36)), '#FBE7A1'),
+    line('M32,30l24,0', '#C98A1E', 1.2),
+    shade(R(8, 36, 48, 6, 0), 0.08),
+])
+icon('reibkaese', ['reibkäse', 'reibkaese', 'parmesan', 'sbrinz', 'gerieben', 'hobelkäse'], [
+    fill('M14,12h36l2,42a4,4 0 0,1 -4,4h-32a4,4 0 0,1 -4,-4Z', '#3E8E41'),
+    fill(R(14, 8, 36, 6, 2), '#2F6E33'),
+    fill(C(32, 38, 11), '#FFFFFF'),
+    line('M26,34l4,-2M32,40l4,-3M28,42l3,-1M34,33l3,0M25,39l2,2', '#F2C230', 2.2),
+])
+
+# Fleisch & Wurst
+icon('bratwurst', ['bratwurst', 'kalbsbratwurst', 'olma', 'st. galler', 'grillwurst'], [
+    fill('M8,38c-2,-5 2,-9 8,-9h32c6,0 10,4 8,9c-2,5 -6,7 -12,7h-24c-6,0 -10,-2 -12,-7Z', '#F0DCC4'),
+    shade('M8,40c2,3 6,5 12,5h24c6,0 10,-2 12,-5c-2,1 -6,2 -12,2h-24c-6,0 -10,-1 -12,-2Z', 0.12),
+    line('M18,34l6,6M28,33l6,6M38,34l6,6', '#C9A27A', 1.6),
+    line('M6,35l-3,-3M58,35l3,-3', '#B08A64', 2),
+])
+icon('wienerli', ['wienerli', 'wiener', 'frankfurter', 'würstchen', 'wuerstchen', 'hotdog'], [
+    fill('M6,26c-2,-3 1,-6 5,-6h42c4,0 7,3 5,6c-1,3 -4,4 -8,4h-36c-4,0 -7,-1 -8,-4Z', '#E08A6E'),
+    fill('M6,40c-2,-3 1,-6 5,-6h42c4,0 7,3 5,6c-1,3 -4,4 -8,4h-36c-4,0 -7,-1 -8,-4Z', '#D9775A'),
+    shine(R(14, 22, 30, 2, 1), 0.3), shine(R(14, 36, 30, 2, 1), 0.3),
+    line('M32,44v8', '#9AA5B1', 2), line('M28,52h8', '#9AA5B1', 2),
+])
+icon('salami', ['salami', 'salsiz', 'chorizo', 'aufschnitt'], [
+    fill('M8,34c0,-6 4,-10 10,-10h22v20h-22c-6,0 -10,-4 -10,-10Z', '#8A2E2E'),
+    fill(E(40, 34, 5, 10), '#C94A4A'),
+    fill(C(50, 40, 11), '#C94A4A'), fill(C(50, 40, 9), '#D95F5F'),
+    fill(C(46, 36, 1.5), '#F7E3D3'), fill(C(53, 37, 1.5), '#F7E3D3'), fill(C(49, 44, 1.5), '#F7E3D3'), fill(C(55, 44, 1.2), '#F7E3D3'),
+    line('M14,26c2,4 2,12 0,16M22,24c2,4 2,16 0,20M30,24c2,4 2,16 0,20', '#6B2020', 1.2),
+])
+icon('landjaeger', ['landjäger', 'landjaeger', 'pantli', 'trockenwurst'], [
+    fill(R(10, 14, 12, 40, 3), '#5B2A1E'), fill(R(26, 12, 12, 42, 3), '#6B3324'), fill(R(42, 14, 12, 40, 3), '#5B2A1E'),
+    shine(R(13, 18, 2, 30, 1), 0.2), shine(R(29, 16, 2, 32, 1), 0.2), shine(R(45, 18, 2, 30, 1), 0.2),
+    line('M16,14v-4M32,12v-4M48,14v-4', '#C9A27A', 1.6),
+])
+icon('geschnetzeltes', ['geschnetzeltes', 'zürcher geschnetzeltes', 'geschnetzeltes poulet', 'streifen', 'fondue chinoise'], [
+    fill(E(32, 44, 26, 10), '#E9E2D6'),
+    fill(R(12, 30, 18, 6, 3), '#C9845A'), fill(R(28, 26, 20, 6, 3), '#B97248'), fill(R(20, 38, 22, 6, 3), '#C9845A'),
+    fill(R(36, 36, 16, 6, 3), '#B97248'), fill(R(16, 22, 14, 5, 2.5), '#D99A70'),
+])
+icon('schnitzel', ['schnitzel', 'plätzli', 'plaetzli', 'cordon bleu', 'paniert', 'piccata'], [
+    fill('M8,34c0,-12 12,-20 26,-18c14,2 22,12 20,22c-2,10 -14,16 -26,14c-12,-2 -20,-8 -20,-18Z', '#D9984F'),
+    fill(C(14, 30, 1), '#B97528'), fill(C(24, 24, 1), '#B97528'), fill(C(36, 22, 1), '#B97528'), fill(C(46, 30, 1), '#B97528'),
+    fill(C(28, 38, 1), '#B97528'), fill(C(40, 42, 1), '#B97528'), fill(C(20, 44, 1), '#B97528'),
+    fill('M44,40l12,-6c2,4 0,10 -6,10Z', '#F7D74A'),
+])
+icon('lachs', ['lachs', 'räucherlachs', 'lachsfilet', 'forelle', 'saibling'], [
+    fill('M6,30c6,-10 20,-14 34,-12c10,2 16,6 18,12c-2,8 -8,12 -18,14c-14,2 -28,-2 -34,-14Z', '#F28C6B'),
+    line('M16,22c4,6 4,14 0,20M26,19c4,6 4,18 0,24M36,19c4,6 4,18 0,24M46,22c3,6 3,12 0,18', '#FFFFFF', 1.8, 0.7),
+    fill(E(32, 50, 20, 3), '#9AA5B1', 0.4),
+])
+icon('crevetten', ['crevetten', 'garnelen', 'scampi', 'shrimps', 'meeresfrüchte'], [
+    fill('M44,14c-14,-2 -28,8 -28,22c0,10 8,16 16,16c6,0 10,-4 10,-8c-6,2 -14,0 -14,-8c0,-8 8,-14 18,-12Z', '#F28C6B'),
+    line('M22,26l6,4M20,34l7,2M22,42l6,0M28,48l4,-3', '#E06A4A', 1.8),
+    fill('M42,44l10,6l-4,6l-8,-6Z', '#F28C6B'),
+    fill(C(40, 18, 1.5), '#1F2933'),
+    line('M44,14c4,-4 10,-6 14,-4M44,16c4,0 8,2 10,6', '#E06A4A', 1.2),
+])
+
+# Gemüse
+icon('zucchetti', ['zucchetti', 'zucchini', 'zucchino'], [
+    fill('M8,46c-3,-3 -2,-8 2,-11l28,-22c5,-4 13,-3 15,2c2,4 0,8 -4,11l-28,22c-4,3 -10,2 -13,-2Z', '#2F6E33'),
+    line('M14,42l30,-24M18,46l28,-22', '#4E9A4E', 1.6, 0.8),
+    fill(R(48, 8, 6, 8, 2), '#8A6A3F'),
+    fill(C(9, 45, 3), '#E5D27A'),
+])
+icon('aubergine', ['aubergine', 'melanzane'], [
+    fill('M40,20c8,4 10,14 4,24c-6,10 -18,14 -26,10c-8,-4 -6,-14 2,-20c6,-4 8,-10 10,-14c2,-2 6,-2 10,0Z', '#5B2C6F'),
+    shade('M46,30c0,4 -1,9 -3,14c-6,10 -18,14 -26,10c10,0 24,-8 29,-24Z', 0.15),
+    fill('M32,20c2,-4 8,-6 12,-4c2,4 0,8 -4,8c-2,0 -6,-2 -8,-4Z', '#3E8E41'),
+    fill(R(42, 10, 4, 8, 2), '#3E8E41'),
+    shine(E(26, 38, 2, 6), 0.25),
+])
+icon('blumenkohl', ['blumenkohl', 'romanesco'], [
+    fill('M10,36c-4,6 2,16 10,16l-4,-12Z', '#4FAF5A'), fill('M54,36c4,6 -2,16 -10,16l4,-12Z', '#4FAF5A'),
+    fill(C(22, 30, 9), '#F7F1DC'), fill(C(42, 30, 9), '#F7F1DC'), fill(C(32, 22, 10), '#FBF6E6'), fill(C(32, 36, 10), '#F7F1DC'),
+    fill('M18,40c4,10 24,10 28,0l-2,12h-24Z', '#3E8E41'),
+    line('M26,22c2,-2 4,-2 6,0M36,28c2,-2 4,-2 6,0M22,32c2,-2 4,-2 6,0', '#E5DBB8', 1.4),
+])
+icon('spargel', ['spargel', 'spargeln', 'grünspargel', 'bleichspargel'], [
+    line('M18,58l6,-46M26,58l4,-48M34,58l2,-48M42,58l0,-46', '#7BC86C', 5),
+    fill(E(24, 12, 3, 5), '#4E9A4E'), fill(E(30, 10, 3, 5), '#4E9A4E'), fill(E(36, 10, 3, 5), '#4E9A4E'), fill(E(42, 12, 3, 5), '#4E9A4E'),
+    fill(R(14, 40, 34, 6, 2), '#D63B30'),
+])
+icon('kuerbis', ['kürbis', 'kuerbis', 'butternuss', 'hokkaido'], [
+    fill(E(20, 38, 12, 16), '#E9852A'), fill(E(44, 38, 12, 16), '#E9852A'), fill(E(32, 38, 12, 17), '#F59E2B'),
+    fill(R(30, 16, 5, 8, 2), '#6B4226'),
+    fill('M35,18c4,-4 10,-4 12,-2c-3,4 -8,5 -12,2Z', '#3BA55C'),
+    shade('M44,22c7,2 12,9 12,16c0,9 -5,16 -12,16c4,-4 6,-10 6,-16s-2,-12 -6,-16Z', 0.1),
+])
+icon('nuesslisalat', ['nüsslisalat', 'nuesslisalat', 'nüssler', 'feldsalat', 'rapunzel'], [
+    fill(E(22, 24, 7, 10), '#3E8E41'), fill(E(42, 24, 7, 10), '#4FAF5A'), fill(E(14, 40, 7, 10), '#4FAF5A'),
+    fill(E(32, 40, 8, 11), '#3E8E41'), fill(E(50, 40, 7, 10), '#3E8E41'),
+    line('M22,18v12M42,18v12M14,34v12M32,34v12M50,34v12', '#7BC86C', 1.2),
+])
+
+# Früchte
+icon('zwetschgen', ['zwetschgen', 'zwetschge', 'pflaumen', 'pflaume'], [
+    fill(E(22, 38, 13, 16), '#4B2E83'), fill(E(42, 36, 13, 16), '#5E3A9E'),
+    line('M42,20c0,4 -2,30 0,32', '#3B2366', 1.4, 0.7),
+    shine(E(37, 28, 2, 5), 0.3),
+    line('M42,20c0,-4 2,-8 4,-10', '#6B4226', 2.4),
+    fill('M44,14c4,-4 9,-4 11,-2c-3,4 -8,5 -11,2Z', '#3BA55C'),
+])
+icon('heidelbeeren', ['heidelbeeren', 'blaubeeren', 'heidelbeere', 'beeren'], [
+    fill(C(20, 26, 8), '#3B5BA5'), fill(C(38, 22, 8), '#4A6CC0'), fill(C(28, 40, 9), '#3B5BA5'), fill(C(46, 38, 8), '#2E4A8F'),
+    fill(C(20, 54, 6), '#4A6CC0'),
+    fill(C(20, 24, 2), '#1F2F5C'), fill(C(38, 20, 2), '#1F2F5C'), fill(C(28, 38, 2), '#1F2F5C'), fill(C(46, 36, 2), '#1F2F5C'),
+])
+icon('himbeeren', ['himbeeren', 'himbeere', 'brombeeren'], [
+    fill('M32,18c-10,0 -16,8 -16,18c0,10 8,20 16,20s16,-10 16,-20c0,-10 -6,-18 -16,-18Z', '#D6335A'),
+    fill(C(24, 30, 3.5), '#E8557A'), fill(C(32, 28, 3.5), '#E8557A'), fill(C(40, 30, 3.5), '#E8557A'),
+    fill(C(22, 38, 3.5), '#E8557A'), fill(C(30, 38, 3.5), '#E8557A'), fill(C(38, 38, 3.5), '#E8557A'), fill(C(44, 38, 3), '#E8557A'),
+    fill(C(26, 46, 3.5), '#E8557A'), fill(C(34, 46, 3.5), '#E8557A'), fill(C(30, 53, 3), '#E8557A'),
+    fill('M22,20c4,-6 8,-4 10,-8c2,4 6,2 10,8c-6,2 -14,2 -20,0Z', '#3BA55C'),
+])
+icon('mango', ['mango', 'papaya'], [
+    fill('M16,42c-6,-14 6,-30 22,-30c10,0 16,8 14,18c-2,14 -14,26 -26,24c-4,0 -8,-4 -10,-12Z', '#F5A623'),
+    fill('M38,12c10,0 16,8 14,18c-2,8 -6,14 -12,18c6,-8 8,-18 4,-26c-2,-4 -4,-8 -6,-10Z', '#E5484D', 0.55),
+    fill('M36,12c2,-4 8,-6 12,-4c-2,4 -8,6 -12,4Z', '#3BA55C'),
+])
+
+# Kaffee
+icon('kaffeebohnen', ['kaffeebohnen', 'bohnen kaffee', 'espressobohnen', 'kaffee bohnen'], [
+    fill(E(22, 22, 9, 12), '#6B3E23'), line('M22,10c-4,8 4,16 0,24', '#3E2213', 2),
+    fill(E(42, 28, 9, 12), '#7A4A2B'), line('M42,16c-4,8 4,16 0,24', '#3E2213', 2),
+    fill(E(28, 46, 9, 12), '#5B331C'), line('M28,34c-4,8 4,16 0,24', '#3E2213', 2),
+])
+icon('kaffeekapseln', ['kaffeekapseln', 'kapseln', 'kaffeepads', 'pads'], [
+    fill(P((10, 24), (26, 24), (23, 40), (13, 40)), '#C93545'), fill(R(8, 20, 20, 5, 2), '#D9D9D9'),
+    fill(P((38, 24), (54, 24), (51, 40), (41, 40)), '#3B82C4'), fill(R(36, 20, 20, 5, 2), '#D9D9D9'),
+    fill(P((24, 42), (40, 42), (37, 58), (27, 58)), '#2F2F2F'), fill(R(22, 38, 20, 5, 2), '#D9D9D9'),
+    shine(R(14, 27, 2, 10, 1), 0.3), shine(R(42, 27, 2, 10, 1), 0.3), shine(R(28, 45, 2, 10, 1), 0.3),
+])
+
+# Milchalternativen & Getränke
+icon('hafermilch', ['hafermilch', 'haferdrink', 'sojamilch', 'sojadrink', 'mandelmilch', 'mandeldrink', 'pflanzendrink'], carton('#E9D9B8', '#8A6A3F', '#FFF7E8'))
+icon('kaffeerahm', ['kaffeerahm', 'rahmportionen', 'kaffeerähmli', 'portionen'], [
+    fill(P((10, 30), (26, 30), (24, 46), (12, 46)), '#FFFFFF'), fill(R(9, 27, 18, 4, 1.5), '#3B82C4'),
+    fill(P((38, 30), (54, 30), (52, 46), (40, 46)), '#FFFFFF'), fill(R(37, 27, 18, 4, 1.5), '#3B82C4'),
+    fill(P((24, 18), (40, 18), (38, 34), (26, 34)), '#FFFFFF'), fill(R(23, 15, 18, 4, 1.5), '#E5484D'),
+    shade(P((20, 30), (26, 30), (24, 46), (19, 46)), 0.08), shade(P((48, 30), (54, 30), (52, 46), (47, 46)), 0.08),
+])
