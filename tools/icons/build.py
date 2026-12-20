@@ -45,7 +45,7 @@ EXTRA_KEYWORDS = {
     'schokolade': ['schoggi', 'schokolade', 'branches', 'schoggistängeli'],
     'senf': ['mayonnaise', 'mayo', 'senf', 'thomy'],
     'tomatensosse': ['tomatensauce', 'tomatenpüree', 'pelati'],
-    'nudeln': ['teigwaren', 'hörnli', 'hoernli', 'spätzli', 'spaetzli', 'älplermagronen', 'magronen', 'nudeln'],
+    'nudeln': ['teigwaren', 'hörnli', 'hoernli', 'spätzli', 'spaetzli', 'älplermagronen', 'magronen', 'nudeln', 'pasta'],
     'pfeffer': ['gewürzsalz', 'bouillon', 'streuwürze'],
     'butter': ['vorzugsbutter', 'kochbutter', 'margarine'],
     'milch': ['vollmilch', 'drink', 'milchdrink', 'past', 'uht'],
@@ -88,7 +88,7 @@ CATALOG = [
     ('Fleischkäse', 'fleischkaese'),
     ('Fisch', 'fisch'), ('Lachs', 'lachs'), ('Räucherlachs', 'lachs'), ('Crevetten', 'crevetten'), ('Tofu', 'tofu'),
     # Vorrat
-    ('Teigwaren', 'nudeln'), ('Spaghetti', 'spaghetti'), ('Tagliatelle', 'spaghetti'), ('Fusilli', 'fusilli'), ('Hörnli', 'hoernli'), ('Älplermagronen', 'hoernli'), ('Penne', 'penne'), ('Farfalle', 'farfalle'), ('Lasagne', 'lasagne'), ('Spätzli', 'spaetzli'), ('Knöpfli', 'spaetzli'), ('Ravioli', 'ravioli'), ('Tortellini', 'ravioli'), ('Gnocchi', 'gnocchi'), ('Reis', 'reis'),
+    ('Teigwaren', 'nudeln'), ('Nudeln', 'nudeln'), ('Pasta', 'nudeln'), ('Spaghetti', 'spaghetti'), ('Tagliatelle', 'spaghetti'), ('Fusilli', 'fusilli'), ('Hörnli', 'hoernli'), ('Älplermagronen', 'hoernli'), ('Penne', 'penne'), ('Farfalle', 'farfalle'), ('Lasagne', 'lasagne'), ('Spätzli', 'spaetzli'), ('Knöpfli', 'spaetzli'), ('Ravioli', 'ravioli'), ('Tortellini', 'ravioli'), ('Gnocchi', 'gnocchi'), ('Reis', 'reis'),
     ('Mehl', 'mehl'), ('Zucker', 'zucker'), ('Salz', 'salz'), ('Pfeffer', 'pfeffer'), ('Bouillon', 'pfeffer'),
     ('Öl', 'oel'), ('Olivenöl', 'olivenoel'), ('Essig', 'essig'), ('Honig', 'honig'), ('Konfitüre', 'marmelade'),
     ('Pesto', 'pesto'), ('Tomatensauce', 'tomatensosse'), ('Pelati', 'tomatensosse'), ('Ketchup', 'ketchup'),
