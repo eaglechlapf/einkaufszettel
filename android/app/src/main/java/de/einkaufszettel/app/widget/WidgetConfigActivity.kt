@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.GlanceAppWidgetManager
 import de.einkaufszettel.app.MainActivity
 import de.einkaufszettel.app.data.ApiException
 import de.einkaufszettel.app.data.SessionStore
@@ -77,8 +76,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
     private suspend fun pick(list: ShoppingList) {
         WidgetPrefs.setListId(this, appWidgetId, list.id)
-        val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(appWidgetId)
-        ListWidget().update(this, glanceId)
+        ListWidget.refresh(this, appWidgetId)
         setResult(RESULT_OK, resultIntent())
         finish()
     }
