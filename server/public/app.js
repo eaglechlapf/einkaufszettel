@@ -422,7 +422,7 @@ async function viewInvitations() {
     const b = document.querySelector('[data-inv-badge]'); if (b) { b.textContent = inv.length; b.hidden = !inv.length; }
     main.querySelector('[data-inv]').innerHTML = inv.length ? inv.map((i) => `
       <div class="card"><div class="member">${avatar(i.inviter)}
-        <div class="who"><b>${esc(i.inviter.displayName)}</b> lädt dich zur Liste <b>„${esc(i.list.name)}“</b> ein<small>${fmtDate(i.createdAt)}</small></div></div>
+        <div class="who"><b>${esc(i.inviter.displayName)}</b> lädt dich zur Liste <b>„${esc(i.list.name)}“</b> ein<small>@${esc(i.inviter.username)} · ${fmtDate(i.createdAt)}</small></div></div>
         <div class="row" style="justify-content:flex-end"><button class="btn secondary" data-decline="${i.id}">Ablehnen</button><button class="btn" data-accept="${i.id}">Annehmen</button></div>
       </div>`).join('') : '<div class="empty"><div class="big">📭</div>Keine offenen Einladungen.<br>Teile deinen Benutzernamen <b>@' + esc(state.me.username) + '</b>, damit dich andere einladen können.</div>';
   }
@@ -452,8 +452,29 @@ async function viewAccount() {
         <label class="field"><span>Aktuelles Passwort</span><input type="password" name="currentPassword" autocomplete="current-password" required></label>
         <label class="field"><span>Neues Passwort (mind. 8 Zeichen)</span><input type="password" name="newPassword" autocomplete="new-password" minlength="8" required></label>
         <div class="error"></div><button class="btn">Passwort ändern</button></form></div>
+    <div class="card stack"><h2>Angemeldete Geräte</h2>
+      <p class="muted" style="margin:0">Überall, wo du gerade angemeldet bist. Unbekannte Einträge kannst du hier abmelden.</p>
+      <div data-sessions></div>
+      <div><button class="btn secondary small" data-end-others>Alle anderen abmelden</button></div></div>
     <div class="card stack"><h2>Sitzung</h2>
       <div class="row"><button class="btn secondary" data-logout>Abmelden</button><span class="spacer"></span><button class="btn danger" data-delete>Konto löschen</button></div></div>`);
+  const sessionsEl = main.querySelector('[data-sessions]');
+  async function loadSessions() {
+    const sessions = await api('GET', '/sessions');
+    sessionsEl.innerHTML = sessions.map((s) => `
+      <div class="member"><div class="who">${esc(s.client || 'Unbekanntes Gerät')} ${s.current ? '<span class="pill admin">Dieses Gerät</span>' : ''}
+        <small>Angemeldet ${fmtDate(s.createdAt)} · zuletzt aktiv ${fmtDate(s.lastUsedAt)}</small></div>
+      ${s.current ? '' : `<button class="btn ghost small" data-end-session="${Number(s.id)}">Abmelden</button>`}</div>`).join('');
+    main.querySelector('[data-end-others]').hidden = sessions.length < 2;
+  }
+  sessionsEl.onclick = async (e) => {
+    const b = e.target.closest('[data-end-session]'); if (!b) return;
+    try { await api('DELETE', `/sessions/${b.dataset.endSession}`); toast('Gerät abgemeldet'); await loadSessions(); } catch (ex) { toast(ex.message, true); }
+  };
+  main.querySelector('[data-end-others]').onclick = async () => {
+    try { await api('DELETE', '/sessions/others'); toast('Alle anderen Geräte wurden abgemeldet'); await loadSessions(); } catch (ex) { toast(ex.message, true); }
+  };
+  loadSessions().catch(() => {});
   main.querySelector('[data-profile]').onsubmit = async (e) => {
     e.preventDefault();
     try { state.me = await api('PATCH', '/me', { displayName: e.target.displayName.value }); toast('Gespeichert'); } catch (ex) { toast(ex.message, true); }
@@ -461,7 +482,7 @@ async function viewAccount() {
   main.querySelector('[data-pw]').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    try { await api('PATCH', '/me', { currentPassword: f.currentPassword.value, newPassword: f.newPassword.value }); f.reset(); f.querySelector('.error').textContent = ''; toast('Passwort geändert, andere Geräte wurden abgemeldet'); }
+    try { await api('PATCH', '/me', { currentPassword: f.currentPassword.value, newPassword: f.newPassword.value }); f.reset(); f.querySelector('.error').textContent = ''; toast('Passwort geändert, andere Geräte wurden abgemeldet'); loadSessions().catch(() => {}); }
     catch (ex) { f.querySelector('.error').textContent = ex.message; }
   };
   main.querySelector('[data-logout]').onclick = async () => { try { await api('POST', '/auth/logout'); } catch { /* ignore */ } logoutLocal(); };

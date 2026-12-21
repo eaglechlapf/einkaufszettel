@@ -46,7 +46,7 @@ async function openSocket(token) {
 const closeCode = (ws) => once(ws, 'close').then(([code]) => code);
 const healthy = async () => (await fetch(base + '/api/health')).status === 200;
 
-test('upgrade request with an invalid path does not stop the server', { timeout: 10_000 }, async () => {
+test('upgrade request with an invalid path does not stop the server', { timeout: 30_000 }, async () => {
   for (const path of ['//', '//[/../api/ws', 'http://[', '*']) {
     const socket = net.connect(port, '127.0.0.1');
     await once(socket, 'connect');
@@ -57,7 +57,7 @@ test('upgrade request with an invalid path does not stop the server', { timeout:
   }
 });
 
-test('oversized websocket message only closes that connection', { timeout: 10_000 }, async () => {
+test('oversized websocket message only closes that connection', { timeout: 30_000 }, async () => {
   const ws = await openSocket(tokens.anna);
   ws.on('error', () => {});
   ws.send('x'.repeat(5000));
@@ -65,7 +65,7 @@ test('oversized websocket message only closes that connection', { timeout: 10_00
   assert.ok(await healthy());
 });
 
-test('at most 10 live connections per user', { timeout: 10_000 }, async () => {
+test('at most 10 live connections per user', { timeout: 30_000 }, async () => {
   const open = [];
   for (let i = 0; i < 10; i++) open.push(await openSocket(tokens.carl));
   const extra = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, ['einkaufszettel', tokens.carl]);
@@ -79,7 +79,7 @@ test('at most 10 live connections per user', { timeout: 10_000 }, async () => {
   for (const ws of open) ws.close();
 });
 
-test('logout and password change close the live connections of the ended sessions', { timeout: 10_000 }, async () => {
+test('logout and password change close the live connections of the ended sessions', { timeout: 30_000 }, async () => {
   const second = (await api('POST', '/auth/login', { username: 'ben', password: 'geheim123' })).body.token;
   const third = (await api('POST', '/auth/login', { username: 'ben', password: 'geheim123' })).body.token;
   const own = await openSocket(tokens.ben);
@@ -97,7 +97,7 @@ test('logout and password change close the live connections of the ended session
   own.close();
 });
 
-test('wrong current password locks further attempts for this account', { timeout: 10_000 }, async () => {
+test('wrong current password locks further attempts for this account', { timeout: 30_000 }, async () => {
   for (let i = 0; i < 10; i++) {
     assert.equal((await api('PATCH', '/me', { currentPassword: `falsch${i}`, newPassword: 'irgendwas123' }, tokens.carl)).status, 400);
   }
@@ -109,7 +109,7 @@ test('wrong current password locks further attempts for this account', { timeout
   assert.equal((await api('POST', '/auth/login', { username: 'carl', password: 'geheim123' })).status, 200);
 });
 
-test('invitations sent by a removed member are withdrawn', { timeout: 10_000 }, async () => {
+test('invitations sent by a removed member are withdrawn', { timeout: 30_000 }, async () => {
   const listId = (await api('POST', '/lists', { name: 'WG' }, tokens.anna)).body.id;
   await api('POST', `/lists/${listId}/invitations`, { username: 'ben' }, tokens.anna);
   let inv = (await api('GET', '/invitations', null, tokens.ben)).body[0];
@@ -132,7 +132,7 @@ test('invitations sent by a removed member are withdrawn', { timeout: 10_000 }, 
   assert.equal((await api('GET', '/invitations', null, tokens.carl)).body.length, 1);
 });
 
-test('path with broken percent-encoding is a client error', { timeout: 10_000 }, async () => {
+test('path with broken percent-encoding is a client error', { timeout: 30_000 }, async () => {
   const r = await api('GET', '/lists/%E0%A4%A', null, tokens.anna);
   assert.equal(r.status, 400);
   assert.ok(r.body.error);

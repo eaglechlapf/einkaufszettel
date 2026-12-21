@@ -9,20 +9,27 @@ const DB_PATH = process.env.DB_PATH || './data/einkaufszettel.db';
 
 const db = openDatabase(DB_PATH);
 
-// Optional: create or reset an admin account from the environment on start.
+// Optional: create an admin account from the environment on start.
 const { ADMIN_USERNAME, ADMIN_PASSWORD } = process.env;
 if (ADMIN_USERNAME && ADMIN_PASSWORD) {
   if (ADMIN_PASSWORD.length < 12) {
     console.error('ADMIN_PASSWORD muss mindestens 12 Zeichen haben.');
     process.exit(1);
   }
-  const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME);
+  if (!/^[a-zA-Z0-9._-]{3,32}$/.test(ADMIN_USERNAME)) {
+    console.error('ADMIN_USERNAME: 3–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich.');
+    process.exit(1);
+  }
+  const existing = db.prepare('SELECT id, is_admin FROM users WHERE username = ?').get(ADMIN_USERNAME);
   if (!existing) {
     db.prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)')
-      .run(ADMIN_USERNAME, ADMIN_USERNAME, hashPassword(ADMIN_PASSWORD));
+      .run(ADMIN_USERNAME, ADMIN_USERNAME, await hashPassword(ADMIN_PASSWORD));
     console.log(`Admin-Konto „${ADMIN_USERNAME}“ angelegt.`);
-  } else {
-    db.prepare('UPDATE users SET is_admin = 1, disabled = 0 WHERE id = ?').run(existing.id);
+  } else if (!existing.is_admin) {
+    // Somebody else may have registered this name first: never hand out admin rights to an
+    // account whose password did not come from here.
+    console.warn(`Das Konto „${ADMIN_USERNAME}“ existiert bereits und ist kein Administrator. Es wird NICHT automatisch befördert. `
+      + 'Vergib die Adminrechte im Admin-Bereich oder wähle einen anderen ADMIN_USERNAME.');
   }
 }
 const regOpen = (process.env.REGISTRATION_OPEN || '').trim().toLowerCase();

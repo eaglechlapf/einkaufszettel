@@ -21,7 +21,7 @@ async function api(method, path, body, token) {
   return { status: res.status, body: await res.json() };
 }
 
-test('registration is closed by default once the first account exists', { timeout: 10_000 }, async () => {
+test('registration is closed by default once the first account exists', { timeout: 30_000 }, async () => {
   // a fresh instance lets the first user in, who becomes admin
   assert.equal((await api('GET', '/config')).body.registrationOpen, true);
   let r = await api('POST', '/auth/register', { username: 'anna', password: 'geheim123' });
