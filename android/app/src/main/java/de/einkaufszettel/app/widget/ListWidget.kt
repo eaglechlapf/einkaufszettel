@@ -1,8 +1,11 @@
 package de.einkaufszettel.app.widget
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -23,7 +26,6 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -48,9 +50,16 @@ import de.einkaufszettel.app.data.Item
 import de.einkaufszettel.app.data.SessionStore
 import android.appwidget.AppWidgetManager
 import android.os.Build
+import android.util.Log
 import androidx.glance.material3.ColorProviders
 import de.einkaufszettel.app.ui.theme.DarkColors
 import de.einkaufszettel.app.ui.theme.LightColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 /** Was das Widget gerade zeigen soll. */
 internal sealed interface WidgetState {
@@ -64,12 +73,60 @@ class ListWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val state = load(context, appWidgetId)
+        WidgetStates.reload(context, appWidgetId)
         provideContent {
+            // Beobachten statt einmal lesen: Glance ruft provideGlance nicht erneut auf,
+            // solange die Sitzung des Widgets noch läuft (rund 45 Sekunden).
+            val state by WidgetStates.flow(appWidgetId).collectAsState()
             WidgetTheme {
-                WidgetContent(state)
+                state?.let { WidgetContent(it) }
             }
         }
+    }
+
+    companion object {
+        /** Alle Widgets neu laden, z. B. nach Änderungen in der App. */
+        suspend fun refreshAll(context: Context) {
+            val ids = AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
+            ids.forEach { refresh(context, it) }
+        }
+
+        /** Ein Widget neu laden, egal ob seine Glance-Sitzung gerade läuft oder nicht. */
+        suspend fun refresh(context: Context, appWidgetId: Int) {
+            try {
+                WidgetStates.reload(context, appWidgetId)
+                ListWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ListWidget", "Widget $appWidgetId konnte nicht aktualisiert werden", e)
+            }
+        }
+    }
+}
+
+/** Zuletzt geladener Inhalt pro Widget. Laufende Glance-Sitzungen beobachten ihn. */
+internal object WidgetStates {
+    private class Entry {
+        val state = MutableStateFlow<WidgetState?>(null)
+        val mutex = Mutex()
+    }
+
+    private val entries = ConcurrentHashMap<Int, Entry>()
+
+    private fun entry(appWidgetId: Int) = entries.getOrPut(appWidgetId) { Entry() }
+
+    fun flow(appWidgetId: Int): StateFlow<WidgetState?> = entry(appWidgetId).state
+
+    /** Lädt nacheinander, damit eine ältere Antwort nie eine neuere überschreibt. */
+    suspend fun reload(context: Context, appWidgetId: Int) {
+        val entry = entry(appWidgetId)
+        entry.mutex.withLock { entry.state.value = load(context, appWidgetId) }
+    }
+
+    fun remove(appWidgetId: Int) {
+        entries.remove(appWidgetId)
     }
 
     private suspend fun load(context: Context, appWidgetId: Int): WidgetState {
@@ -89,13 +146,6 @@ class ListWidget : GlanceAppWidget() {
                 403, 404 -> WidgetState.Error(listId, "Liste nicht mehr verfügbar")
                 else -> WidgetState.Error(listId, "Server nicht erreichbar")
             }
-        }
-    }
-
-    companion object {
-        /** Alle Widgets neu laden, z. B. nach Änderungen in der App. */
-        suspend fun refreshAll(context: Context) {
-            runCatching { ListWidget().updateAll(context) }
         }
     }
 }
@@ -262,7 +312,10 @@ class ListWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        appWidgetIds.forEach { WidgetPrefs.remove(context, it) }
+        appWidgetIds.forEach {
+            WidgetPrefs.remove(context, it)
+            WidgetStates.remove(it)
+        }
     }
 }
 
