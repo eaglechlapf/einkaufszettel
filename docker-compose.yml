@@ -8,8 +8,9 @@ services:
     container_name: ${CONTAINER_NAME:-einkaufszettel}
     restart: unless-stopped
     ports:
-      # HOST_BIND=127.0.0.1, wenn nur nginx auf demselben Host zugreifen soll
-      - "${HOST_BIND:-0.0.0.0}:${HOST_PORT:-28100}:28100"
+      # Standard: nur vom Host selbst erreichbar (z. B. für nginx auf demselben Host).
+      # HOST_BIND=0.0.0.0 öffnet den Port im ganzen Netz, dann ohne HTTPS und an nginx vorbei.
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-28100}:28100"
     networks:
       - einkaufszettel-net
     volumes:
@@ -17,14 +18,17 @@ services:
     environment:
       INSTANCE_NAME: ${INSTANCE_NAME:-Einkaufszettel}
       # Admin-Konto beim Start anlegen (Passwort mind. 12 Zeichen). Leer = erster registrierter Benutzer wird Admin.
+      # Ein bereits vorhandenes Konto mit diesem Namen wird nicht verändert.
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       # Selbstregistrierung ist standardmässig aus (nur das erste Konto lässt sich immer anlegen).
       # "true"/"false" erzwingt die Einstellung bei jedem Start, leer = im Admin-Bereich umschaltbar
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
-      # Von welchen Proxys die echte Client-IP (X-Forwarded-For) übernommen wird
+      # Von welchem direkt verbundenen Proxy die echte Client-IP (letzter Eintrag in X-Forwarded-For) übernommen wird
       TRUST_PROXY: ${TRUST_PROXY:-loopback, uniquelocal}
+      # Sitzungen enden nach so vielen Tagen ohne Nutzung bzw. spätestens so viele Tage nach der Anmeldung
       SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-90}
+      SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-365}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
       APP_UPDATE_REPO: ${APP_UPDATE_REPO:-eaglechlapf/einkaufszettel}
       APP_UPDATE_TOKEN: ${APP_UPDATE_TOKEN:-}
