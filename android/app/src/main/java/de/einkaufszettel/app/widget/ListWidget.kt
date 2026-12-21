@@ -65,7 +65,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal sealed interface WidgetState {
     data object NotConfigured : WidgetState
     data object LoggedOut : WidgetState
-    data class Error(val listId: Long, val message: String) : WidgetState
+    data class Error(val listId: Long, val message: String, val temporary: Boolean = false) : WidgetState
     data class Loaded(val listId: Long, val name: String, val open: List<Item>, val done: Int) : WidgetState
 }
 
@@ -87,16 +87,29 @@ class ListWidget : GlanceAppWidget() {
     companion object {
         /** Alle Widgets neu laden, z. B. nach Änderungen in der App. */
         suspend fun refreshAll(context: Context) {
-            val ids = AppWidgetManager.getInstance(context)
-                .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
-            ids.forEach { refresh(context, it) }
+            widgetIds(context).forEach { refresh(context, it) }
         }
 
+        fun widgetIds(context: Context): IntArray = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
+
         /** Ein Widget neu laden, egal ob seine Glance-Sitzung gerade läuft oder nicht. */
-        suspend fun refresh(context: Context, appWidgetId: Int) {
+        suspend fun refresh(context: Context, appWidgetId: Int) = safely(appWidgetId) {
+            WidgetStates.reload(context, appWidgetId)
+            draw(context, appWidgetId)
+        }
+
+        /** Für die Abfrage im Hintergrund: zeichnet nur, wenn sich wirklich etwas geändert hat. */
+        suspend fun refreshIfChanged(context: Context, appWidgetId: Int) = safely(appWidgetId) {
+            if (WidgetStates.poll(context, appWidgetId)) draw(context, appWidgetId)
+        }
+
+        private suspend fun draw(context: Context, appWidgetId: Int) =
+            ListWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId))
+
+        private suspend fun safely(appWidgetId: Int, block: suspend () -> Unit) {
             try {
-                WidgetStates.reload(context, appWidgetId)
-                ListWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId))
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -122,7 +135,27 @@ internal object WidgetStates {
     /** Lädt nacheinander, damit eine ältere Antwort nie eine neuere überschreibt. */
     suspend fun reload(context: Context, appWidgetId: Int) {
         val entry = entry(appWidgetId)
-        entry.mutex.withLock { entry.state.value = load(context, appWidgetId) }
+        entry.mutex.withLock { entry.show(context, appWidgetId, load(context, appWidgetId)) }
+    }
+
+    /**
+     * Lädt den Inhalt und meldet, ob er sich seit der letzten Anzeige geändert hat. Ist der Server
+     * nicht erreichbar (z. B. ausser Haus), bleibt die zuletzt geladene Liste stehen.
+     */
+    suspend fun poll(context: Context, appWidgetId: Int): Boolean {
+        val entry = entry(appWidgetId)
+        return entry.mutex.withLock {
+            val new = load(context, appWidgetId)
+            if (new is WidgetState.Error && new.temporary) return@withLock false
+            if (new.hashCode() == WidgetPrefs.shown(context, appWidgetId)) return@withLock false
+            entry.show(context, appWidgetId, new)
+            true
+        }
+    }
+
+    private fun Entry.show(context: Context, appWidgetId: Int, new: WidgetState) {
+        state.value = new
+        WidgetPrefs.setShown(context, appWidgetId, new.hashCode())
     }
 
     fun remove(appWidgetId: Int) {
@@ -144,7 +177,7 @@ internal object WidgetStates {
             when (e.status) {
                 401 -> WidgetState.LoggedOut
                 403, 404 -> WidgetState.Error(listId, "Liste nicht mehr verfügbar")
-                else -> WidgetState.Error(listId, "Server nicht erreichbar")
+                else -> WidgetState.Error(listId, "Server nicht erreichbar", temporary = true)
             }
         }
     }
@@ -309,6 +342,16 @@ class RefreshAction : ActionCallback {
 
 class ListWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ListWidget()
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        WidgetPollWorker.start(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetPollWorker.stop(context)
+    }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)

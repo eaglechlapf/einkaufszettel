@@ -142,7 +142,7 @@ Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen
 
 ### Home-Screen-Widget
 
-Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App und sonst etwa alle 30 Minuten. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
+Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App sofort. Änderungen von anderen oder von der Website erscheinen auch bei geschlossener App nach etwa 5 Minuten. Liegt das Handy länger unbenutzt da, kann Android das bis zur nächsten Benutzung aufschieben. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
 
 ### App-Updates
 
