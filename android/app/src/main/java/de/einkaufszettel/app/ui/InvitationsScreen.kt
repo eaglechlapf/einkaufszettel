@@ -66,7 +66,7 @@ fun InvitationsScreen(vm: AppViewModel, me: User) {
                                 Spacer(Modifier.width(12.dp))
                                 Text(buildAnnotatedString {
                                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(inv.inviter.displayName) }
-                                    append(" lädt dich zur Liste ")
+                                    append(" (@${inv.inviter.username}) lädt dich zur Liste ")
                                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("„${inv.list.name}“") }
                                     append(" ein.")
                                 }, style = MaterialTheme.typography.bodyLarge)
