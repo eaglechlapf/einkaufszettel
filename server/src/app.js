@@ -3,8 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tx, getSettings, setSetting } from './db.js';
 import {
-  hashPassword, verifyPassword, createSession, userForToken, tokenFromRequest,
-  publicUser, hashToken, LoginLimiter, RateLimiter, verifyAgainstDummy,
+  hashPassword, verifyPassword, needsRehash, createSession, userForToken, tokenFromRequest,
+  publicUser, hashToken, LoginLimiter, RateLimiter, verifyAgainstDummy, clientKey, BusyError,
 } from './auth.js';
 import { createAppUpdates } from './appUpdate.js';
 
@@ -64,10 +64,27 @@ function str(value, field, { min = 1, max = 200, optional = false } = {}) {
   return v;
 }
 
-function password(value, field = 'Passwort') {
+// The most common passwords of at least 8 characters; nobody should protect an account with these.
+const COMMON_PASSWORDS = new Set([
+  '12345678', '123456789', '1234567890', '11111111', '00000000', '87654321', '12341234', '123123123',
+  'password', 'password1', 'password123', 'passwort', 'passwort1', 'passwort123', 'qwertyui', 'qwertzui',
+  'qwertyuiop', 'qwertzuiop', 'qwerty123', 'qwertz123', '1q2w3e4r', '1q2w3e4r5t', '1qaz2wsx', 'asdfghjk',
+  'asdfghjkl', 'abcd1234', 'abc12345', 'iloveyou', 'ichliebedich', 'hallo123', 'hallo1234', 'hallohallo',
+  'schatz123', 'sonnenschein', 'einkaufen', 'einkaufszettel', 'einkauf123', 'admin123', 'admin1234',
+  'administrator', 'letmein123', 'welcome1', 'willkommen', 'willkommen1', 'changeme', 'changeme123',
+  'geheim12', 'geheimnis', 'baseball', 'football', 'fussball', 'superman', 'trustno1', 'sunshine',
+  'princess', 'computer', 'internet', 'startseite', 'test1234', 'testtest', 'aaaaaaaa', 'zxcvbnm1',
+]);
+
+function password(value, field = 'Passwort', username = '') {
   if (typeof value !== 'string') fail(400, `${field} fehlt`);
   if (value.length < 8) fail(400, `${field} muss mindestens 8 Zeichen haben`);
   if (value.length > 200) fail(400, `${field} ist zu lang`);
+  const lower = value.toLowerCase();
+  const name = String(username).toLowerCase();
+  if (COMMON_PASSWORDS.has(lower) || new Set(lower).size < 3 || (name && (lower === name || lower === name + name))) {
+    fail(400, `${field} ist zu leicht zu erraten`);
+  }
   return value;
 }
 
@@ -85,14 +102,28 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   // oder eine Liste wie "loopback, uniquelocal" bzw. IP/Subnetz des Reverse Proxys.
   const tp = (process.env.TRUST_PROXY || 'false').trim();
   app.set('trust proxy', tp === 'true' ? true : tp === 'false' ? 'loopback' : tp.split(',').map((x) => x.trim()).filter(Boolean));
+  // Only the proxy that connects to us directly is believed, never an address further left in
+  // X-Forwarded-For: those entries come from the client and could be made up to dodge the rate limits.
+  const trustedPeer = app.get('trust proxy fn');
+  app.set('trust proxy', (addr, hop) => hop === 0 && trustedPeer(addr, hop));
   app.use(securityHeaders);
   app.use('/api', new RateLimiter(Number(process.env.RATE_LIMIT_PER_MINUTE || 600), 60_000).middleware());
   app.use('/api/auth', new RateLimiter(30, 60_000).middleware('Zu viele Anmeldeversuche, bitte kurz warten'));
   const registerLimiter = new RateLimiter(10, 60 * 60_000);
+  // Wrong "current password" attempts of a logged-in user (password change, account deletion), per account
+  const passwordLimiter = new LoginLimiter();
   app.use(express.json({ limit: '32kb' }));
 
   // ---------- helpers ----------
   const q = (sql) => db.prepare(sql);
+
+  /** One line per security-relevant event, for the container log (and tools such as fail2ban). */
+  function audit(event, req, fields = {}) {
+    const parts = Object.entries({ ip: req?.ip, ...(req?.user ? { by: req.user.username } : {}), ...fields })
+      .filter(([, v]) => v !== undefined && v !== null)
+      .map(([k, v]) => `${k}=${JSON.stringify(String(v).slice(0, 80))}`);
+    (log.info || log.log || (() => {})).call(log, `[audit] ${event} ${parts.join(' ')}`);
+  }
 
   function requireUser(req, _res, next) {
     const user = userForToken(db, tokenFromRequest(req));
@@ -155,29 +186,47 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   function removeMember(listId, userId) {
     const list = q('SELECT * FROM lists WHERE id = ?').get(listId);
     if (!list) return { deleted: false };
+    // Invitations sent by someone who is no longer a member must not let others in later.
+    const invitees = q('SELECT invitee_id FROM invitations WHERE list_id = ? AND inviter_id = ?').all(listId, userId).map((r) => r.invitee_id);
+    q('DELETE FROM invitations WHERE list_id = ? AND inviter_id = ?').run(listId, userId);
     const others = q('SELECT user_id FROM list_members WHERE list_id = ? AND user_id != ? ORDER BY joined_at ASC').all(listId, userId);
     if (list.owner_id === userId && others.length === 0) {
       q('DELETE FROM lists WHERE id = ?').run(listId);
-      return { deleted: true, notify: [] };
+      return { deleted: true, notify: [], invitees };
     }
     if (list.owner_id === userId) q('UPDATE lists SET owner_id = ? WHERE id = ?').run(others[0].user_id, listId);
     q('DELETE FROM list_members WHERE list_id = ? AND user_id = ?').run(listId, userId);
     touchList(listId);
-    return { deleted: false, notify: others.map((o) => o.user_id) };
+    return { deleted: false, notify: others.map((o) => o.user_id), invitees };
   }
 
   function deleteUser(userId) {
     const affected = new Set();
+    const invitees = new Set();
     tx(db, () => {
       const lists = q('SELECT list_id FROM list_members WHERE user_id = ?').all(userId);
       for (const { list_id } of lists) {
         const r = removeMember(list_id, userId);
         (r.notify || []).forEach((u) => affected.add(u));
+        (r.invitees || []).forEach((u) => invitees.add(u));
       }
       q('DELETE FROM users WHERE id = ?').run(userId);
     });
     realtime?.disconnectUser(userId);
     for (const u of affected) realtime?.userChanged(u);
+    for (const u of invitees) realtime?.sendToUser(u, { type: 'invitations' });
+  }
+
+  /** Confirm the caller's current password, with the same lockout as the login. */
+  async function confirmPassword(req, value, message) {
+    if (passwordLimiter.isBlocked('me', req.user.id)) fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
+    const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!current || !(await verifyPassword(typeof value === 'string' ? value.slice(0, 200) : '', current.password_hash))) {
+      passwordLimiter.fail('me', req.user.id);
+      audit('password-check-failed', req);
+      fail(400, message);
+    }
+    passwordLimiter.reset('me', req.user.id);
   }
 
   function adminCount() {
@@ -193,35 +242,57 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     res.json({ ...s, registrationOpen: s.registrationOpen || !hasUsers, version: '1.0.0' });
   });
 
-  app.post('/api/auth/register', (req, res) => {
-    const hasUsers = q('SELECT COUNT(*) AS n FROM users').get().n > 0;
-    if (hasUsers && !getSettings(db).registrationOpen) fail(403, 'Registrierung ist deaktiviert');
-    if (!registerLimiter.hit(req.ip)) fail(429, 'Zu viele Registrierungen, bitte später erneut versuchen');
+  app.post('/api/auth/register', async (req, res) => {
+    const check = (username) => {
+      const hasUsers = q('SELECT COUNT(*) AS n FROM users').get().n > 0;
+      if (hasUsers && !getSettings(db).registrationOpen) fail(403, 'Registrierung ist deaktiviert');
+      if (username && q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'Benutzername ist bereits vergeben');
+      return hasUsers;
+    };
+    check();
+    if (!registerLimiter.hit(clientKey(req.ip))) fail(429, 'Zu viele Registrierungen, bitte später erneut versuchen');
     const username = str(req.body?.username, 'Benutzername', { max: 32 });
     if (!USERNAME_RE.test(username)) fail(400, 'Benutzername: 3–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich');
     const displayName = str(req.body?.displayName ?? username, 'Anzeigename', { max: 60 });
-    const pw = password(req.body?.password);
-    if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'Benutzername ist bereits vergeben');
-    const isAdmin = hasUsers ? 0 : 1; // first user becomes admin
-    const { lastInsertRowid } = q('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)')
-      .run(username, displayName, hashPassword(pw), isAdmin);
-    const user = q('SELECT * FROM users WHERE id = ?').get(lastInsertRowid);
+    const pw = password(req.body?.password, 'Passwort', username);
+    check(username);
+    const passwordHash = await hashPassword(pw);
+    // Hashing takes a moment and other requests run meanwhile: decide again who is first, in one step with the insert.
+    const user = tx(db, () => {
+      const isAdmin = check(username) ? 0 : 1; // first user becomes admin
+      const { lastInsertRowid } = q('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)')
+        .run(username, displayName, passwordHash, isAdmin);
+      return q('SELECT * FROM users WHERE id = ?').get(lastInsertRowid);
+    });
     const token = createSession(db, user.id, req.body?.client || req.headers['user-agent']);
+    audit('register', req, { user: user.username, admin: user.is_admin ? 'yes' : undefined });
     res.status(201).json({ token, user: publicUser(user) });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const username = str(req.body?.username, 'Benutzername', { max: 32 });
     const pw = typeof req.body?.password === 'string' ? req.body.password.slice(0, 200) : '';
-    if (limiter.isBlocked(req.ip, username)) fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
-    const user = q('SELECT * FROM users WHERE username = ?').get(username);
-    const ok = user ? verifyPassword(pw, user.password_hash) : verifyAgainstDummy(pw);
+    if (limiter.isBlocked(req.ip, username)) {
+      audit('login-blocked', req, { user: username });
+      fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
+    }
+    const found = q('SELECT * FROM users WHERE username = ?').get(username);
+    const ok = found ? await verifyPassword(pw, found.password_hash) : await verifyAgainstDummy(pw);
     if (!ok) {
       limiter.fail(req.ip, username);
+      audit('login-failed', req, { user: username });
       fail(401, 'Benutzername oder Passwort falsch');
     }
+    // the account may have changed while the password was checked
+    const user = q('SELECT * FROM users WHERE id = ?').get(found.id);
+    if (!user) fail(401, 'Benutzername oder Passwort falsch');
     if (user.disabled) fail(403, 'Dieses Konto ist gesperrt');
     limiter.reset(req.ip, username);
+    if (needsRehash(user.password_hash)) {
+      // renew hashes made with older settings; only if the password was not changed meanwhile
+      const renewed = await hashPassword(pw);
+      q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(renewed, user.id, user.password_hash);
+    }
     const token = createSession(db, user.id, req.body?.client || req.headers['user-agent']);
     res.json({ token, user: publicUser(user) });
   });
@@ -231,7 +302,9 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   auth.use(requireUser);
 
   auth.post('/auth/logout', (req, res) => {
-    q('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(tokenFromRequest(req)));
+    const session = hashToken(tokenFromRequest(req));
+    q('DELETE FROM sessions WHERE token_hash = ?').run(session);
+    realtime?.disconnectSession(req.user.id, session);
     res.json({ ok: true });
   });
 
@@ -251,15 +324,22 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     }
   });
 
-  auth.patch('/me', (req, res) => {
+  auth.patch('/me', async (req, res) => {
     const displayName = str(req.body?.displayName, 'Anzeigename', { max: 60, optional: true });
-    if (displayName !== undefined) q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, req.user.id);
+    let passwordHash;
     if (req.body?.newPassword !== undefined) {
-      const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
-      if (!verifyPassword(String(req.body.currentPassword ?? ''), current.password_hash)) fail(400, 'Aktuelles Passwort ist falsch');
-      q('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password(req.body.newPassword, 'Neues Passwort')), req.user.id);
+      const newPassword = password(req.body.newPassword, 'Neues Passwort', req.user.username);
+      await confirmPassword(req, req.body.currentPassword, 'Aktuelles Passwort ist falsch');
+      passwordHash = await hashPassword(newPassword);
+    }
+    if (displayName !== undefined) q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, req.user.id);
+    if (passwordHash) {
+      q('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, req.user.id);
       // log out all other sessions
-      q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, hashToken(tokenFromRequest(req)));
+      const session = hashToken(tokenFromRequest(req));
+      q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, session);
+      realtime?.disconnectUser(req.user.id, session);
+      audit('password-changed', req);
     }
     if (displayName !== undefined) {
       const lists = q('SELECT list_id FROM list_members WHERE user_id = ?').all(req.user.id);
@@ -268,11 +348,35 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     res.json(publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)));
   });
 
-  auth.delete('/me', (req, res) => {
-    const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
-    if (!verifyPassword(String(req.body?.password ?? ''), current.password_hash)) fail(400, 'Passwort ist falsch');
+  auth.delete('/me', async (req, res) => {
+    await confirmPassword(req, req.body?.password, 'Passwort ist falsch');
     if (req.user.is_admin && adminCount() <= 1) fail(400, 'Der letzte Administrator kann sich nicht löschen');
     deleteUser(req.user.id);
+    audit('account-deleted', req);
+    res.json({ ok: true });
+  });
+
+  // ----- sessions (devices) -----
+  auth.get('/sessions', (req, res) => {
+    const current = hashToken(tokenFromRequest(req));
+    const rows = q('SELECT rowid AS id, token_hash, client, created_at, last_used_at FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC').all(req.user.id);
+    res.json(rows.map((s) => ({ id: s.id, client: s.client, createdAt: s.created_at, lastUsedAt: s.last_used_at, current: s.token_hash === current })));
+  });
+
+  // "others" ends every session of this user except the one making the request
+  auth.delete('/sessions/others', (req, res) => {
+    const current = hashToken(tokenFromRequest(req));
+    const { changes } = q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, current);
+    realtime?.disconnectUser(req.user.id, current);
+    audit('sessions-ended', req, { count: changes });
+    res.json({ ok: true, ended: Number(changes) });
+  });
+
+  auth.delete('/sessions/:id', (req, res) => {
+    const session = q('SELECT rowid AS id, token_hash FROM sessions WHERE rowid = ? AND user_id = ?').get(id(req.params.id), req.user.id);
+    if (!session) fail(404, 'Sitzung nicht gefunden');
+    q('DELETE FROM sessions WHERE token_hash = ?').run(session.token_hash);
+    realtime?.disconnectSession(req.user.id, session.token_hash);
     res.json({ ok: true });
   });
 
@@ -326,6 +430,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     const r = tx(db, () => removeMember(list.id, req.user.id));
     realtime?.userChanged(req.user.id);
     for (const u of r.notify || []) { realtime?.userChanged(u); }
+    for (const u of r.invitees || []) realtime?.sendToUser(u, { type: 'invitations' });
     if (!r.deleted) realtime?.listChanged(list.id);
     res.json({ ok: true, deleted: r.deleted });
   });
@@ -336,8 +441,9 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     if (list.owner_id !== req.user.id && target !== req.user.id) fail(403, 'Nur der Besitzer kann Mitglieder entfernen');
     if (target === list.owner_id && target === req.user.id) fail(400, 'Verlasse die Liste stattdessen');
     if (!q('SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?').get(list.id, target)) fail(404, 'Mitglied nicht gefunden');
-    tx(db, () => removeMember(list.id, target));
+    const r = tx(db, () => removeMember(list.id, target));
     realtime?.userChanged(target);
+    for (const u of r.invitees || []) realtime?.sendToUser(u, { type: 'invitations' });
     realtime?.listChanged(list.id);
     for (const m of membersOf(list.id)) realtime?.userChanged(m.id);
     res.json({ ok: true });
@@ -499,36 +605,50 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     res.json(q('SELECT * FROM users ORDER BY username COLLATE NOCASE').all().map(adminUserDto));
   });
 
-  admin.post('/users', (req, res) => {
+  admin.post('/users', async (req, res) => {
     const username = str(req.body?.username, 'Benutzername', { max: 32 });
     if (!USERNAME_RE.test(username)) fail(400, 'Benutzername: 3–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich');
     const displayName = str(req.body?.displayName || username, 'Anzeigename', { max: 60 });
-    const pw = password(req.body?.password);
-    if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'Benutzername ist bereits vergeben');
+    const pw = password(req.body?.password, 'Passwort', username);
+    const taken = () => { if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'Benutzername ist bereits vergeben'); };
+    taken();
+    const passwordHash = await hashPassword(pw);
+    taken(); // again after hashing, other requests ran meanwhile
     const { lastInsertRowid } = q('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)')
-      .run(username, displayName, hashPassword(pw), req.body?.isAdmin ? 1 : 0);
+      .run(username, displayName, passwordHash, req.body?.isAdmin ? 1 : 0);
+    audit('admin-user-created', req, { user: username, admin: req.body?.isAdmin ? 'yes' : undefined });
     res.status(201).json(adminUserDto(q('SELECT * FROM users WHERE id = ?').get(lastInsertRowid)));
   });
 
-  admin.patch('/users/:id', (req, res) => {
-    const target = q('SELECT * FROM users WHERE id = ?').get(id(req.params.id));
-    if (!target) fail(404, 'Benutzer nicht gefunden');
+  admin.patch('/users/:id', async (req, res) => {
+    const userId = id(req.params.id);
     const b = req.body || {};
-    const losesAdmin = target.is_admin && !target.disabled && (b.isAdmin === false || b.disabled === true);
-    if (losesAdmin && adminCount() <= 1) fail(400, 'Es muss mindestens ein aktiver Administrator bleiben');
+    // Validate everything first, then apply all changes together or none of them.
+    const existing = q('SELECT * FROM users WHERE id = ?').get(userId);
+    if (!existing) fail(404, 'Benutzer nicht gefunden');
     const displayName = str(b.displayName, 'Anzeigename', { max: 60, optional: true });
-    if (displayName !== undefined) q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, target.id);
-    if (typeof b.isAdmin === 'boolean') q('UPDATE users SET is_admin = ? WHERE id = ?').run(b.isAdmin ? 1 : 0, target.id);
-    if (typeof b.disabled === 'boolean') {
-      q('UPDATE users SET disabled = ? WHERE id = ?').run(b.disabled ? 1 : 0, target.id);
-      if (b.disabled) { q('DELETE FROM sessions WHERE user_id = ?').run(target.id); realtime?.disconnectUser(target.id); }
-    }
-    if (b.password !== undefined) {
-      q('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password(b.password)), target.id);
-      q('DELETE FROM sessions WHERE user_id = ?').run(target.id);
-      realtime?.disconnectUser(target.id);
-    }
-    res.json(adminUserDto(q('SELECT * FROM users WHERE id = ?').get(target.id)));
+    const passwordHash = b.password !== undefined ? await hashPassword(password(b.password, 'Passwort', existing.username)) : undefined;
+    const endSessions = tx(db, () => {
+      const target = q('SELECT * FROM users WHERE id = ?').get(userId);
+      if (!target) fail(404, 'Benutzer nicht gefunden');
+      const losesAdmin = target.is_admin && !target.disabled && (b.isAdmin === false || b.disabled === true);
+      if (losesAdmin && adminCount() <= 1) fail(400, 'Es muss mindestens ein aktiver Administrator bleiben');
+      if (displayName !== undefined) q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, target.id);
+      if (typeof b.isAdmin === 'boolean') q('UPDATE users SET is_admin = ? WHERE id = ?').run(b.isAdmin ? 1 : 0, target.id);
+      if (typeof b.disabled === 'boolean') q('UPDATE users SET disabled = ? WHERE id = ?').run(b.disabled ? 1 : 0, target.id);
+      if (passwordHash) q('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, target.id);
+      const end = b.disabled === true || !!passwordHash;
+      if (end) q('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+      return end;
+    });
+    if (endSessions) realtime?.disconnectUser(userId);
+    audit('admin-user-changed', req, {
+      user: existing.username,
+      admin: typeof b.isAdmin === 'boolean' ? (b.isAdmin ? 'yes' : 'no') : undefined,
+      disabled: typeof b.disabled === 'boolean' ? (b.disabled ? 'yes' : 'no') : undefined,
+      password: passwordHash ? 'reset' : undefined,
+    });
+    res.json(adminUserDto(q('SELECT * FROM users WHERE id = ?').get(userId)));
   });
 
   admin.delete('/users/:id', (req, res) => {
@@ -537,6 +657,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     if (target.id === req.user.id) fail(400, 'Du kannst dich nicht selbst löschen');
     if (target.is_admin && adminCount() <= 1) fail(400, 'Es muss mindestens ein aktiver Administrator bleiben');
     deleteUser(target.id);
+    audit('admin-user-deleted', req, { user: target.username });
     res.json({ ok: true });
   });
 
@@ -546,6 +667,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     const b = req.body || {};
     if (b.instanceName !== undefined) setSetting(db, 'instance_name', str(b.instanceName, 'Name der Instanz', { max: 60 }));
     if (typeof b.registrationOpen === 'boolean') setSetting(db, 'registration_open', b.registrationOpen);
+    audit('admin-settings-changed', req, { registration: typeof b.registrationOpen === 'boolean' ? (b.registrationOpen ? 'open' : 'closed') : undefined });
     res.json(getSettings(db));
   });
 
@@ -561,8 +683,14 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    if (err instanceof BusyError) {
+      res.set('Retry-After', '5');
+      return res.status(503).json({ error: 'Server ist gerade ausgelastet, bitte gleich nochmal versuchen' });
+    }
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ungültiges JSON' });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Anfrage zu groß' });
+    // other client errors raised by Express itself, e.g. a path with broken percent-encoding
+    if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'Ungültige Anfrage' });
     log.error(err);
     res.status(500).json({ error: 'Interner Serverfehler' });
   });

@@ -75,6 +75,22 @@ fun LoginScreen(vm: AppViewModel, savedServer: String) {
             .onFailure { serverInfo = null }
     }
 
+    // http:// is fine inside the home network, but everything travels unencrypted: say so
+    val insecure = server.trim().startsWith("http://", ignoreCase = true)
+    val serverHint: (@Composable () -> Unit)? = if (serverInfo != null || insecure) {
+        {
+            Column {
+                serverInfo?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                if (insecure) {
+                    Text(
+                        "Unverschlüsselte Verbindung (http): Passwort und Listen sind im Netz mitlesbar. Nur im eigenen Heimnetz verwenden.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    } else null
+
     fun submit() {
         error = null
         if (register && password.length < 8) { error = "Passwort muss mindestens 8 Zeichen haben"; return }
@@ -119,7 +135,7 @@ fun LoginScreen(vm: AppViewModel, savedServer: String) {
                 onValueChange = { server = it },
                 label = { Text("Server-Adresse") },
                 placeholder = { Text("z. B. https://einkauf.example.de") },
-                supportingText = serverInfo?.let { { Text(it, color = MaterialTheme.colorScheme.primary) } },
+                supportingText = serverHint,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),

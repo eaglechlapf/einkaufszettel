@@ -2,13 +2,14 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { WebSocket } from 'ws';
-import { openDatabase } from '../src/db.js';
+import { openDatabase, setSetting } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { Realtime } from '../src/realtime.js';
 
 let server, base, db, realtime;
 before(async () => {
   db = openDatabase(':memory:');
+  setSetting(db, 'registration_open', true);
   realtime = new Realtime(db);
   server = http.createServer(createApp({ db, realtime, log: { error() {} } }));
   realtime.attach(server);

@@ -25,7 +25,7 @@ git clone https://github.com/<name>/einkaufszettel.git && cd einkaufszettel
 docker compose up -d --build
 ```
 
-Danach läuft die Web-Oberfläche auf `http://<server-ip>:28100`. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
+Danach läuft die Web-Oberfläche auf dem Server selbst unter `http://127.0.0.1:28100`. Der Port ist im Standard nur lokal gebunden, damit der Dienst nicht unverschlüsselt im Netz steht: Stell nginx mit HTTPS davor (siehe unten), oder setze `HOST_BIND=0.0.0.0`, wenn du ihn im Heimnetz direkt über `http://<server-ip>:28100` erreichen willst. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Danach ist die Selbstregistrierung geschlossen: Weitere Konten legst du im Admin-Bereich an, oder du schaltest dort «Jeder darf sich selbst registrieren» ein. Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
 
 Die Daten liegen im Docker-Volume `einkaufszettel-data` (Datei `einkaufszettel.db`). Backup: `docker run --rm -v einkaufszettel_einkaufszettel-data:/data -v "$PWD":/backup alpine tar czf /backup/einkaufszettel-backup.tgz -C /data .` (der Volume-Name hat den Stack-Namen als Präfix, `docker volume ls` zeigt ihn).
 
@@ -38,24 +38,24 @@ Alle Werte der `docker-compose.yml` lassen sich über Umgebungsvariablen setzen:
 | `DOCKER_NETWORK` | `einkaufszettel` | Name des Docker-Netzwerks, z. B. das Netz deines nginx |
 | `DOCKER_NETWORK_EXTERNAL` | `false` | `true` = bestehendes Netzwerk verwenden, `false` = Netzwerk wird angelegt |
 | `HOST_PORT` | `28100` | Port auf dem Host |
-| `HOST_BIND` | `0.0.0.0` | `127.0.0.1`, wenn nur nginx auf demselben Host zugreifen soll |
+| `HOST_BIND` | `127.0.0.1` | Adresse, an die der Port gebunden wird. `127.0.0.1` = nur vom Host selbst erreichbar (nginx auf demselben Host). `0.0.0.0` = im ganzen Netz erreichbar, ohne HTTPS und an nginx vorbei |
 | `CONTAINER_NAME` | `einkaufszettel` | Name des Containers (auch Hostname im Docker-Netz) |
 | `INSTANCE_NAME` | `Einkaufszettel` | Angezeigter Name |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen) |
-| `REGISTRATION_OPEN` | – | `true`/`false` erzwingt die Selbstregistrierung, leer = im Admin-Bereich umschaltbar |
-| `TRUST_PROXY` | `loopback, uniquelocal` | Von welchen Proxys `X-Forwarded-For` übernommen wird; `false`, wenn kein Proxy davor steht |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen). Ein vorhandenes Konto mit diesem Namen wird nicht verändert und nicht zum Admin gemacht |
+| `REGISTRATION_OPEN` | – | Leer = Selbstregistrierung ist aus und im Admin-Bereich umschaltbar. `true`/`false` erzwingt die Einstellung bei jedem Start |
+| `TRUST_PROXY` | `loopback, uniquelocal` | Adressen, von denen ein Reverse Proxy zugreifen darf. Nur der direkt verbundene Proxy zählt: Von ihm wird der letzte Eintrag in `X-Forwarded-For` als Client-IP übernommen. Am genauesten ist die IP oder das Docker-Subnetz deines nginx, `false`, wenn kein Proxy davor steht |
 | `SESSION_TTL_DAYS` | `90` | Sitzungen verfallen nach so vielen Tagen ohne Nutzung |
+| `SESSION_MAX_DAYS` | `365` | Spätestens so viele Tage nach der Anmeldung ist eine neue Anmeldung nötig |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
 | `APP_UPDATE_REPO` | `eaglechlapf/einkaufszettel` | GitHub-Repo mit den App-Releases. Leer = kein Update-Hinweis in der App |
 | `APP_UPDATE_TOKEN` | leer | Nur bei privatem Repo: Fine-grained Token, nur dieses Repo, Berechtigung *Contents: Read-only*. Bleibt auf dem Server |
 | `MEM_LIMIT` | `256m` | Speicherlimit des Containers |
 
-Beispiel: Container ins bestehende Netz `nginx-net` hängen und den Port nur lokal öffnen:
+Beispiel: Container ins bestehende Netz `nginx-net` hängen (der Port bleibt nur lokal gebunden):
 
 ```
 DOCKER_NETWORK=nginx-net
 DOCKER_NETWORK_EXTERNAL=true
-HOST_BIND=127.0.0.1
 ```
 
 nginx erreicht den Dienst dann im selben Netz über `http://einkaufszettel:28100`.
@@ -101,7 +101,7 @@ server {
 }
 ```
 
-Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port auf `"127.0.0.1:28100:28100"`, damit der Dienst nur noch über nginx erreichbar ist. `TRUST_PROXY: "loopback, uniquelocal"` sorgt dafür, dass die echte Client-IP aus `X-Forwarded-For` nur von nginx übernommen wird (wichtig für die Rate-Limits). Die Sicherheits-Header (CSP, X-Frame-Options usw.) setzt der Server selbst, HSTS wird gesendet, sobald `X-Forwarded-Proto: https` ankommt.
+Der Port ist im Standard an `127.0.0.1` gebunden, der Dienst ist also nur über nginx erreichbar. Mit `TRUST_PROXY` übernimmt der Server die echte Client-IP nur vom direkt verbundenen nginx, und zwar den Eintrag, den nginx selbst an `X-Forwarded-For` anhängt. Was ein Client in diesen Header schreibt, wird ignoriert (wichtig für die Rate-Limits). Stehen zwei Proxys hintereinander, muss nginx die echte Adresse über sein `real_ip`-Modul ermitteln. Die Sicherheits-Header (CSP, X-Frame-Options usw.) setzt der Server selbst, HSTS wird gesendet, sobald `X-Forwarded-Proto: https` ankommt.
 
 ## Sicherheit
 
@@ -112,23 +112,31 @@ Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port a
 - Limits für Speicher (256 MB), CPU und Prozessanzahl, rotierende Logs
 - Mehrstufiger Build, `npm ci --ignore-scripts`, npm/yarn/corepack sind im Laufzeit-Image entfernt, `apk upgrade` beim Bauen
 - Code im Image gehört root und ist für den Dienst nicht veränderbar
-- Die GitHub-Pipeline scannt das Image mit Trivy auf bekannte Schwachstellen
+- Die GitHub-Pipeline scannt das Image mit Trivy auf bekannte Schwachstellen. Trivy, das Basis-Image und alle Actions sind auf feste Versionen gepinnt, Dependabot hält sie aktuell
 
 **Anwendung**
-- Passwörter mit scrypt gehasht, Sitzungs-Tokens nur als SHA-256-Hash gespeichert
-- Sitzungen verfallen nach 90 Tagen ohne Nutzung (`SESSION_TTL_DAYS`), Passwortänderung meldet alle anderen Geräte ab, Sperren/Löschen trennt sofort
-- Rate-Limits: allgemein 600 Anfragen/Minute pro IP, Anmeldung 30/Minute, Sperre nach 10 Fehlversuchen pro Benutzername und IP für 15 Minuten, 10 Registrierungen/Stunde pro IP
+- Passwörter mit scrypt gehasht (N=2^14, r=8, p=5 nach OWASP), ältere Hashes werden bei der nächsten Anmeldung erneuert. Die Prüfung läuft im Hintergrund und blockiert andere Anfragen nicht
+- Sehr häufige Passwörter und solche, die dem Benutzernamen entsprechen, werden abgelehnt
+- Sitzungs-Tokens sind nur als SHA-256-Hash gespeichert
+- Sitzungen verfallen nach 90 Tagen ohne Nutzung (`SESSION_TTL_DAYS`) und spätestens 365 Tage nach der Anmeldung (`SESSION_MAX_DAYS`). Passwortänderung meldet alle anderen Geräte ab, Sperren/Löschen trennt sofort
+- Unter «Konto» zeigt die Web-Oberfläche alle angemeldeten Geräte, einzeln oder gesammelt abmeldbar
+- Rate-Limits: allgemein 600 Anfragen/Minute pro IP, Anmeldung 30/Minute, Sperre nach 10 Fehlversuchen pro Benutzername und IP für 15 Minuten, 10 Registrierungen/Stunde pro IP. IPv6-Adressen zählen pro /64-Netz
+- Zusätzlich Sperre nach 50 Fehlversuchen pro Benutzername in 15 Minuten, egal von wie vielen Adressen. Bestehende Sitzungen laufen dabei weiter
+- Anmeldungen, Fehlversuche und Admin-Aktionen stehen als `[audit]`-Zeilen im Container-Log
+- Dieselbe Sperre gilt für die Passwortabfrage bei «Passwort ändern» und «Konto löschen» (10 Fehlversuche pro Konto)
 - Gleiche Antwortzeit bei unbekannten Benutzernamen (keine Konto-Erkennung über Timing)
 - Strenge Content-Security-Policy ohne Inline-Skripte, Clickjacking-Schutz, `nosniff`, `no-referrer`, `Cache-Control: no-store` für die API
 - WebSocket-Token im Header statt in der URL (taucht nicht in Proxy-Logs auf)
+- Höchstens 10 Live-Verbindungen pro Benutzer, Abmelden und Passwortänderung trennen die zugehörigen Live-Verbindungen
+- Einladungen eines Mitglieds verfallen, sobald es die Liste verlässt oder entfernt wird
 - Größenlimits für Anfragen (32 KB) und WebSocket-Nachrichten, Obergrenzen für Listen, Artikel und offene Einladungen
 - Jeder Zugriff wird serverseitig auf Listenmitgliedschaft geprüft; der letzte Admin kann nicht entfernt werden
-- `ADMIN_PASSWORD` muss mindestens 12 Zeichen haben
-- Empfehlung: Selbstregistrierung im Admin-Bereich abschalten, sobald alle Konten angelegt sind
+- `ADMIN_PASSWORD` muss mindestens 12 Zeichen haben, `ADMIN_USERNAME` befördert kein bereits vorhandenes Konto
+- Selbstregistrierung ist standardmässig geschlossen, nur das erste Konto (Administrator) lässt sich ohne Einladung anlegen
 
 ## Android-App
 
-Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `http://192.168.1.10:28100` im Heimnetz oder `https://einkauf.example.de`), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn die Registrierung offen ist.
+Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `https://einkauf.example.de`, oder `http://192.168.1.10:28100` im Heimnetz, wenn der Port mit `HOST_BIND=0.0.0.0` geöffnet ist; bei `http://` warnt die App, weil die Verbindung unverschlüsselt ist), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn der Administrator die Registrierung geöffnet hat.
 
 Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen, oben rechts über das Personen-Symbol teilen.
 
@@ -184,6 +192,7 @@ Alle Endpunkte unter `/api`, Anmeldung mit `Authorization: Bearer <token>`.
 |---|---|---|
 | POST | `/auth/register`, `/auth/login`, `/auth/logout` | Konto und Sitzung |
 | GET/PATCH/DELETE | `/me` | Profil, Passwort, Konto löschen |
+| GET/DELETE | `/sessions`, `/sessions/:id`, `/sessions/others` | Angemeldete Geräte anzeigen und abmelden |
 | GET/POST | `/lists` | Listen anzeigen/anlegen |
 | GET/PATCH/DELETE | `/lists/:id` | Liste mit Artikeln, umbenennen, löschen |
 | POST | `/lists/:id/leave`, `/lists/:id/clear-checked` | Verlassen, „Zuletzt gekauft“ leeren |
@@ -194,4 +203,4 @@ Alle Endpunkte unter `/api`, Anmeldung mit `Authorization: Bearer <token>`.
 | POST | `/lists/:id/items` | Artikel hinzufügen (vorhandener Artikel wird reaktiviert) |
 | PATCH/DELETE | `/items/:id` | Artikel ändern, abhaken, löschen |
 | GET/POST/PATCH/DELETE | `/admin/users[/:id]`, `/admin/settings`, `/admin/stats` | Administration |
-| WS | `/api/ws?token=…` | Live-Ereignisse (`list`, `lists`, `invitations`) |
+| WS | `/api/ws` | Live-Ereignisse (`list`, `lists`, `invitations`), Token im Header `Sec-WebSocket-Protocol: einkaufszettel, <token>` |
