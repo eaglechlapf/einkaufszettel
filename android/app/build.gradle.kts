@@ -65,6 +65,10 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+    // Glance zieht WorkManager 2.7.1 mit Room 2.2.5 nach. Deren R8-Regeln behalten die
+    // Konstruktoren nicht, die per Reflection aufgerufen werden: mit AGP 9 stürzt die App
+    // dann beim Start ab. Neuere Versionen bringen korrekte Regeln mit.
+    implementation("androidx.work:work-runtime:2.12.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
