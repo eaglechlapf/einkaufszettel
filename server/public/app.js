@@ -5,7 +5,7 @@ const $app = document.getElementById('app');
 const state = {
   token: localStorage.getItem('token'),
   me: null,
-  config: { instanceName: 'Einkaufszettel', registrationOpen: true },
+  config: { instanceName: 'Einkaufszettel', registrationOpen: false },
   invitationCount: 0,
   ws: null,
   refresh: null, // current view's refresh function, called on live events

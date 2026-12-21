@@ -86,7 +86,8 @@ export function tx(db, fn) {
 
 export const DEFAULT_SETTINGS = {
   instance_name: 'Einkaufszettel',
-  registration_open: 'true',
+  // Closed unless an admin (or REGISTRATION_OPEN) opens it. The very first account can always be created.
+  registration_open: 'false',
 };
 
 export function getSettings(db) {

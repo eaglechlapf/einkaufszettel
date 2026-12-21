@@ -4,7 +4,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
-import { openDatabase } from '../src/db.js';
+import { openDatabase, setSetting } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { Realtime } from '../src/realtime.js';
 
@@ -14,6 +14,7 @@ const ids = {};
 
 before(async () => {
   db = openDatabase(':memory:');
+  setSetting(db, 'registration_open', true);
   realtime = new Realtime(db);
   server = http.createServer(createApp({ db, realtime, log: { error() {} } }));
   realtime.attach(server);

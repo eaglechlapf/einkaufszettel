@@ -25,7 +25,7 @@ git clone https://github.com/<name>/einkaufszettel.git && cd einkaufszettel
 docker compose up -d --build
 ```
 
-Danach läuft die Web-Oberfläche auf `http://<server-ip>:28100`. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
+Danach läuft die Web-Oberfläche auf `http://<server-ip>:28100`. **Der erste Benutzer, der sich registriert, wird automatisch Administrator.** Danach ist die Selbstregistrierung geschlossen: Weitere Konten legst du im Admin-Bereich an, oder du schaltest dort «Jeder darf sich selbst registrieren» ein. Alternativ legst du das Admin-Konto über `ADMIN_USERNAME` und `ADMIN_PASSWORD` in der `docker-compose.yml` an.
 
 Die Daten liegen im Docker-Volume `einkaufszettel-data` (Datei `einkaufszettel.db`). Backup: `docker run --rm -v einkaufszettel_einkaufszettel-data:/data -v "$PWD":/backup alpine tar czf /backup/einkaufszettel-backup.tgz -C /data .` (der Volume-Name hat den Stack-Namen als Präfix, `docker volume ls` zeigt ihn).
 
@@ -42,7 +42,7 @@ Alle Werte der `docker-compose.yml` lassen sich über Umgebungsvariablen setzen:
 | `CONTAINER_NAME` | `einkaufszettel` | Name des Containers (auch Hostname im Docker-Netz) |
 | `INSTANCE_NAME` | `Einkaufszettel` | Angezeigter Name |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen) |
-| `REGISTRATION_OPEN` | – | `true`/`false` erzwingt die Selbstregistrierung, leer = im Admin-Bereich umschaltbar |
+| `REGISTRATION_OPEN` | – | Leer = Selbstregistrierung ist aus und im Admin-Bereich umschaltbar. `true`/`false` erzwingt die Einstellung bei jedem Start |
 | `TRUST_PROXY` | `loopback, uniquelocal` | Von welchen Proxys `X-Forwarded-For` übernommen wird; `false`, wenn kein Proxy davor steht |
 | `SESSION_TTL_DAYS` | `90` | Sitzungen verfallen nach so vielen Tagen ohne Nutzung |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
@@ -127,11 +127,11 @@ Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port a
 - Größenlimits für Anfragen (32 KB) und WebSocket-Nachrichten, Obergrenzen für Listen, Artikel und offene Einladungen
 - Jeder Zugriff wird serverseitig auf Listenmitgliedschaft geprüft; der letzte Admin kann nicht entfernt werden
 - `ADMIN_PASSWORD` muss mindestens 12 Zeichen haben
-- Empfehlung: Selbstregistrierung im Admin-Bereich abschalten, sobald alle Konten angelegt sind
+- Selbstregistrierung ist standardmässig geschlossen, nur das erste Konto (Administrator) lässt sich ohne Einladung anlegen
 
 ## Android-App
 
-Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `http://192.168.1.10:28100` im Heimnetz oder `https://einkauf.example.de`), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn die Registrierung offen ist.
+Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B. `http://192.168.1.10:28100` im Heimnetz oder `https://einkauf.example.de`), dann Benutzername und Passwort. Konten lassen sich auch direkt in der App registrieren, wenn der Administrator die Registrierung geöffnet hat.
 
 Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen, oben rechts über das Personen-Symbol teilen.
 

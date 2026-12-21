@@ -19,7 +19,8 @@ services:
       # Admin-Konto beim Start anlegen (Passwort mind. 12 Zeichen). Leer = erster registrierter Benutzer wird Admin.
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      # "true"/"false" erzwingt die Selbstregistrierung, leer = im Admin-Bereich umschaltbar
+      # Selbstregistrierung ist standardmässig aus (nur das erste Konto lässt sich immer anlegen).
+      # "true"/"false" erzwingt die Einstellung bei jedem Start, leer = im Admin-Bereich umschaltbar
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
       # Von welchen Proxys die echte Client-IP (X-Forwarded-For) übernommen wird
       TRUST_PROXY: ${TRUST_PROXY:-loopback, uniquelocal}
