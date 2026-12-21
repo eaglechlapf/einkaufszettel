@@ -125,6 +125,47 @@ class ApiClient(
         call("POST", "/lists/$listId/invitations", obj("username" to username)).decode()
     suspend fun cancelInvitation(listId: Long, invId: Long) { call("DELETE", "/lists/$listId/invitations/$invId") }
 
+    // ---------- App-Updates ----------
+    suspend fun latestApp(): AppRelease = call("GET", "/app/latest").decode()
+
+    /** Lädt die neueste APK über den eigenen Server in [dest]. */
+    suspend fun downloadApk(dest: java.io.File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + "/api/app/download")
+            .apply { token?.let { header("Authorization", "Bearer $it") } }
+            .build()
+        val client = http.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
+        val response = try {
+            client.newCall(request).execute()
+        } catch (e: IOException) {
+            throw ApiException(0, "Server nicht erreichbar: ${e.message ?: e.javaClass.simpleName}")
+        }
+        response.use { res ->
+            if (!res.isSuccessful) {
+                val msg = runCatching { AppJson.parseToJsonElement(res.body?.string().orEmpty()).str("error") }.getOrNull()
+                throw ApiException(res.code, msg ?: "Download fehlgeschlagen (${res.code})")
+            }
+            val body = res.body ?: throw ApiException(0, "Leere Antwort")
+            val total = body.contentLength()
+            dest.parentFile?.mkdirs()
+            val tmp = java.io.File(dest.path + ".part")
+            body.byteStream().use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        if (total > 0) onProgress(done.toFloat() / total)
+                    }
+                }
+            }
+            if (!tmp.renameTo(dest)) throw ApiException(0, "APK konnte nicht gespeichert werden")
+        }
+    }
+
     fun webSocketUrl(): String {
         val base = baseUrl.trimEnd('/')
         val ws = when {

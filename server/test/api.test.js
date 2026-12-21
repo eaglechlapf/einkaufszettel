@@ -147,3 +147,11 @@ test('security headers and unknown websocket token', async () => {
   const err = await new Promise((r) => ws.on('error', r));
   assert.match(String(err.message), /401/);
 });
+
+test('app update endpoint needs auth and is off without config', async () => {
+  assert.equal((await api('GET', '/app/latest')).status, 401);
+  const r = await api('GET', '/app/latest', null, tokens.anna);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { enabled: false, available: false });
+  assert.equal((await api('GET', '/app/download', null, tokens.anna)).status, 404);
+});

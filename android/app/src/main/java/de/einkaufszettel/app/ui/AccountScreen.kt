@@ -117,6 +117,7 @@ fun AccountScreen(vm: AppViewModel, me: User) {
                     }) { Text("Passwort ändern") }
                 }
             }
+            AppVersionCard(vm)
             if (me.isAdmin) {
                 OutlinedButton(onClick = { uri.openUri(vm.serverUrl.trimEnd('/') + "/#/admin") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Administration im Browser öffnen")

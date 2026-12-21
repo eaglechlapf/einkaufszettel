@@ -25,6 +25,8 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-loopback, uniquelocal}
       SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-90}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
+      APP_UPDATE_REPO: ${APP_UPDATE_REPO:-eaglechlapf/einkaufszettel}
+      APP_UPDATE_TOKEN: ${APP_UPDATE_TOKEN:-}
 
     # ---------- Härtung ----------
     user: "1000:1000"                # kein root im Container

@@ -6,6 +6,7 @@ import {
   hashPassword, verifyPassword, createSession, userForToken, tokenFromRequest,
   publicUser, hashToken, LoginLimiter, RateLimiter, verifyAgainstDummy,
 } from './auth.js';
+import { createAppUpdates } from './appUpdate.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -76,7 +77,7 @@ function id(value) {
   return n;
 }
 
-export function createApp({ db, realtime, log = console }) {
+export function createApp({ db, realtime, log = console, updates = createAppUpdates({ log }) }) {
   const app = express();
   const limiter = new LoginLimiter();
   app.disable('x-powered-by');
@@ -235,6 +236,20 @@ export function createApp({ db, realtime, log = console }) {
   });
 
   auth.get('/me', (req, res) => res.json(publicUser(req.user)));
+
+  // ---------- Android-App-Updates ----------
+  const downloadLimiter = new RateLimiter(20, 60 * 60_000);
+  auth.get('/app/latest', async (_req, res) => res.json(await updates.info()));
+  auth.get('/app/download', downloadLimiter.middleware('Zu viele Downloads, bitte später erneut versuchen'), async (_req, res) => {
+    try {
+      if (!(await updates.download(res))) fail(404, 'Keine App-Version verfügbar');
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      log.warn?.(e.message);
+      if (res.headersSent) return res.destroy();
+      fail(502, 'App konnte nicht geladen werden');
+    }
+  });
 
   auth.patch('/me', (req, res) => {
     const displayName = str(req.body?.displayName, 'Anzeigename', { max: 60, optional: true });

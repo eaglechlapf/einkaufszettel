@@ -4,7 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.einkaufszettel.app.EinkaufszettelApp
+import de.einkaufszettel.app.BuildConfig
 import de.einkaufszettel.app.data.ApiException
+import de.einkaufszettel.app.data.AppRelease
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
 import de.einkaufszettel.app.data.AppJson
 import de.einkaufszettel.app.data.Invitation
 import de.einkaufszettel.app.data.Item
@@ -26,6 +31,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import de.einkaufszettel.app.widget.ListWidget
 import java.time.Instant
+
+/** Zustand des Update-Hinweises */
+data class UpdateUi(
+    val release: AppRelease? = null,
+    val dismissed: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+) {
+    val newVersion: String? get() = release?.version?.takeIf { release.available && isNewer(it, BuildConfig.VERSION_NAME) }
+    val showBanner: Boolean get() = newVersion != null && !dismissed
+}
+
+/** true, wenn [candidate] (z. B. "1.10.0") neuer ist als [current] */
+fun isNewer(candidate: String, current: String): Boolean {
+    fun parts(v: String) = v.trim().removePrefix("v").split('.').map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+    val a = parts(candidate)
+    val b = parts(current)
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val x = a.getOrElse(i) { 0 }
+        val y = b.getOrElse(i) { 0 }
+        if (x != y) return x > y
+    }
+    return false
+}
 
 sealed interface AuthState {
     data object Loading : AuthState
@@ -112,6 +141,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun currentId(): Long? = (_stack.value.lastOrNull() as? Screen.ListDetail)?.listId
 
+    // ---------- App-Updates ----------
+    private val _update = MutableStateFlow(UpdateUi())
+    val update: StateFlow<UpdateUi> = _update.asStateFlow()
+    val appVersion: String = BuildConfig.VERSION_NAME
+
+    fun checkForUpdate(manual: Boolean = false) = viewModelScope.launch {
+        try {
+            val r = api.latestApp()
+            _update.update { it.copy(release = r, dismissed = if (manual) false else it.dismissed) }
+            if (manual) {
+                _messages.tryEmit(
+                    when {
+                        !r.enabled -> "Update-Prüfung ist auf dem Server nicht eingerichtet"
+                        _update.value.newVersion != null -> "Version ${_update.value.newVersion} ist verfügbar"
+                        else -> "Du hast die neueste Version"
+                    }
+                )
+            }
+        } catch (e: ApiException) {
+            if (manual) _messages.tryEmit(e.message ?: "Update-Prüfung fehlgeschlagen")
+        }
+    }
+
+    fun dismissUpdate() = _update.update { it.copy(dismissed = true) }
+
+    fun installUpdate() {
+        if (_update.value.downloading) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            _update.update { it.copy(downloading = true, progress = 0f) }
+            try {
+                val file = File(File(app.cacheDir, "updates"), "einkaufszettel.apk")
+                api.downloadApk(file) { p -> _update.update { it.copy(progress = p) } }
+                val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+                val intent = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                app.startActivity(intent)
+            } catch (e: ApiException) {
+                _messages.tryEmit(e.message ?: "Download fehlgeschlagen")
+            } catch (e: Exception) {
+                _messages.tryEmit("Installation konnte nicht gestartet werden")
+            } finally {
+                _update.update { it.copy(downloading = false) }
+            }
+        }
+    }
+
     // ---------- Home-Screen-Widget ----------
     private var widgetJob: Job? = null
 
@@ -156,6 +233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (foreground) live.start()
         refreshAll()
         touchWidgets()
+        checkForUpdate()
         pendingListId?.let { pendingListId = null; openFromWidget(it) }
         viewModelScope.launch {
             // keep display name / admin flag fresh

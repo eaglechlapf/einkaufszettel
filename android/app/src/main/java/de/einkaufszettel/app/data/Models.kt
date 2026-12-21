@@ -74,3 +74,12 @@ data class PendingInvitation(
 
 @Serializable
 data class LiveEvent(val type: String, val listId: Long? = null)
+
+@Serializable
+data class AppRelease(
+    val enabled: Boolean = false,
+    val available: Boolean = false,
+    val version: String? = null,
+    val notes: String? = null,
+    val size: Long = 0,
+)

@@ -46,6 +46,8 @@ Alle Werte der `docker-compose.yml` lassen sich über Umgebungsvariablen setzen:
 | `TRUST_PROXY` | `loopback, uniquelocal` | Von welchen Proxys `X-Forwarded-For` übernommen wird; `false`, wenn kein Proxy davor steht |
 | `SESSION_TTL_DAYS` | `90` | Sitzungen verfallen nach so vielen Tagen ohne Nutzung |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
+| `APP_UPDATE_REPO` | `eaglechlapf/einkaufszettel` | GitHub-Repo mit den App-Releases. Leer = kein Update-Hinweis in der App |
+| `APP_UPDATE_TOKEN` | leer | Nur bei privatem Repo: Fine-grained Token, nur dieses Repo, Berechtigung *Contents: Read-only*. Bleibt auf dem Server |
 | `MEM_LIMIT` | `256m` | Speicherlimit des Containers |
 
 Beispiel: Container ins bestehende Netz `nginx-net` hängen und den Port nur lokal öffnen:
@@ -133,6 +135,10 @@ Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen
 ### Home-Screen-Widget
 
 Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App und sonst etwa alle 30 Minuten. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
+
+### App-Updates
+
+Die App prüft beim Start über deinen Server, ob es ein neueres Release gibt, und zeigt dann einen Hinweis. «Installieren» lädt die APK über deinen Server und öffnet die Android-Installation (beim ersten Mal fragt Android, ob die App Updates installieren darf). Bei öffentlichem Repo funktioniert das ohne Einstellung. Bei privatem Repo zusätzlich `APP_UPDATE_TOKEN` setzen: auf GitHub unter *Settings → Developer settings → Fine-grained tokens* einen Token nur für dieses Repo mit *Contents: Read-only* erstellen. Der Token wird nie an die App weitergegeben. In der App unter Konto lässt sich auch von Hand nach Updates suchen.
 
 ### APK bauen
 

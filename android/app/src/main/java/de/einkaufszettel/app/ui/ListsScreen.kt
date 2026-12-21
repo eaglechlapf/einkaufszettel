@@ -89,6 +89,8 @@ fun ListsScreen(vm: AppViewModel, me: User) {
             onRefresh = { vm.refreshAll() },
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
+          androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            UpdateBanner(vm, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
             if (lists.isEmpty() && !refreshing) {
                 EmptyState(
                     emoji = "🛒",
@@ -108,6 +110,7 @@ fun ListsScreen(vm: AppViewModel, me: User) {
                     }
                 }
             }
+          }
         }
     }
 
