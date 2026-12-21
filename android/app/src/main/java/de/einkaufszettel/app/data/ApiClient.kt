@@ -59,7 +59,7 @@ class ApiClient(
                 throw ApiException(0, "Ungültige Server-Adresse")
             }
             response.use { res ->
-                val text = res.body?.string().orEmpty()
+                val text = res.body.string()
                 val json = runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
                 if (!res.isSuccessful) {
                     val msg = (json as? JsonObject)?.get("error")?.jsonPrimitive?.contentOrNull
@@ -142,10 +142,10 @@ class ApiClient(
         }
         response.use { res ->
             if (!res.isSuccessful) {
-                val msg = runCatching { AppJson.parseToJsonElement(res.body?.string().orEmpty()).str("error") }.getOrNull()
+                val msg = runCatching { AppJson.parseToJsonElement(res.body.string()).str("error") }.getOrNull()
                 throw ApiException(res.code, msg ?: "Download fehlgeschlagen (${res.code})")
             }
-            val body = res.body ?: throw ApiException(0, "Leere Antwort")
+            val body = res.body
             val total = body.contentLength()
             dest.parentFile?.mkdirs()
             val tmp = java.io.File(dest.path + ".part")
