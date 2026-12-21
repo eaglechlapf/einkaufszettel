@@ -61,6 +61,12 @@ class LiveUpdates(private val api: ApiClient, private val scope: CoroutineScope)
                     .getOrNull()?.let { _events.tryEmit(it) }
             }
 
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // the server ended the connection (e.g. this session was signed out elsewhere):
+                // answer the close handshake right away instead of waiting for its timeout
+                webSocket.close(1000, null)
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = scheduleReconnect(webSocket, code)
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
