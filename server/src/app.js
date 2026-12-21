@@ -89,6 +89,8 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   app.use('/api', new RateLimiter(Number(process.env.RATE_LIMIT_PER_MINUTE || 600), 60_000).middleware());
   app.use('/api/auth', new RateLimiter(30, 60_000).middleware('Zu viele Anmeldeversuche, bitte kurz warten'));
   const registerLimiter = new RateLimiter(10, 60 * 60_000);
+  // Wrong "current password" attempts of a logged-in user (password change, account deletion), per account
+  const passwordLimiter = new LoginLimiter();
   app.use(express.json({ limit: '32kb' }));
 
   // ---------- helpers ----------
@@ -155,29 +157,46 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   function removeMember(listId, userId) {
     const list = q('SELECT * FROM lists WHERE id = ?').get(listId);
     if (!list) return { deleted: false };
+    // Invitations sent by someone who is no longer a member must not let others in later.
+    const invitees = q('SELECT invitee_id FROM invitations WHERE list_id = ? AND inviter_id = ?').all(listId, userId).map((r) => r.invitee_id);
+    q('DELETE FROM invitations WHERE list_id = ? AND inviter_id = ?').run(listId, userId);
     const others = q('SELECT user_id FROM list_members WHERE list_id = ? AND user_id != ? ORDER BY joined_at ASC').all(listId, userId);
     if (list.owner_id === userId && others.length === 0) {
       q('DELETE FROM lists WHERE id = ?').run(listId);
-      return { deleted: true, notify: [] };
+      return { deleted: true, notify: [], invitees };
     }
     if (list.owner_id === userId) q('UPDATE lists SET owner_id = ? WHERE id = ?').run(others[0].user_id, listId);
     q('DELETE FROM list_members WHERE list_id = ? AND user_id = ?').run(listId, userId);
     touchList(listId);
-    return { deleted: false, notify: others.map((o) => o.user_id) };
+    return { deleted: false, notify: others.map((o) => o.user_id), invitees };
   }
 
   function deleteUser(userId) {
     const affected = new Set();
+    const invitees = new Set();
     tx(db, () => {
       const lists = q('SELECT list_id FROM list_members WHERE user_id = ?').all(userId);
       for (const { list_id } of lists) {
         const r = removeMember(list_id, userId);
         (r.notify || []).forEach((u) => affected.add(u));
+        (r.invitees || []).forEach((u) => invitees.add(u));
       }
       q('DELETE FROM users WHERE id = ?').run(userId);
     });
     realtime?.disconnectUser(userId);
     for (const u of affected) realtime?.userChanged(u);
+    for (const u of invitees) realtime?.sendToUser(u, { type: 'invitations' });
+  }
+
+  /** Confirm the caller's current password, with the same lockout as the login. */
+  function confirmPassword(req, value, message) {
+    if (passwordLimiter.isBlocked('me', req.user.id)) fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
+    const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!verifyPassword(typeof value === 'string' ? value.slice(0, 200) : '', current.password_hash)) {
+      passwordLimiter.fail('me', req.user.id);
+      fail(400, message);
+    }
+    passwordLimiter.reset('me', req.user.id);
   }
 
   function adminCount() {
@@ -231,7 +250,9 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   auth.use(requireUser);
 
   auth.post('/auth/logout', (req, res) => {
-    q('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(tokenFromRequest(req)));
+    const session = hashToken(tokenFromRequest(req));
+    q('DELETE FROM sessions WHERE token_hash = ?').run(session);
+    realtime?.disconnectSession(req.user.id, session);
     res.json({ ok: true });
   });
 
@@ -255,11 +276,13 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     const displayName = str(req.body?.displayName, 'Anzeigename', { max: 60, optional: true });
     if (displayName !== undefined) q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, req.user.id);
     if (req.body?.newPassword !== undefined) {
-      const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
-      if (!verifyPassword(String(req.body.currentPassword ?? ''), current.password_hash)) fail(400, 'Aktuelles Passwort ist falsch');
-      q('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password(req.body.newPassword, 'Neues Passwort')), req.user.id);
+      const newPassword = password(req.body.newPassword, 'Neues Passwort');
+      confirmPassword(req, req.body.currentPassword, 'Aktuelles Passwort ist falsch');
+      q('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.user.id);
       // log out all other sessions
-      q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, hashToken(tokenFromRequest(req)));
+      const session = hashToken(tokenFromRequest(req));
+      q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, session);
+      realtime?.disconnectUser(req.user.id, session);
     }
     if (displayName !== undefined) {
       const lists = q('SELECT list_id FROM list_members WHERE user_id = ?').all(req.user.id);
@@ -269,8 +292,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   });
 
   auth.delete('/me', (req, res) => {
-    const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
-    if (!verifyPassword(String(req.body?.password ?? ''), current.password_hash)) fail(400, 'Passwort ist falsch');
+    confirmPassword(req, req.body?.password, 'Passwort ist falsch');
     if (req.user.is_admin && adminCount() <= 1) fail(400, 'Der letzte Administrator kann sich nicht löschen');
     deleteUser(req.user.id);
     res.json({ ok: true });
@@ -326,6 +348,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     const r = tx(db, () => removeMember(list.id, req.user.id));
     realtime?.userChanged(req.user.id);
     for (const u of r.notify || []) { realtime?.userChanged(u); }
+    for (const u of r.invitees || []) realtime?.sendToUser(u, { type: 'invitations' });
     if (!r.deleted) realtime?.listChanged(list.id);
     res.json({ ok: true, deleted: r.deleted });
   });
@@ -336,8 +359,9 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     if (list.owner_id !== req.user.id && target !== req.user.id) fail(403, 'Nur der Besitzer kann Mitglieder entfernen');
     if (target === list.owner_id && target === req.user.id) fail(400, 'Verlasse die Liste stattdessen');
     if (!q('SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?').get(list.id, target)) fail(404, 'Mitglied nicht gefunden');
-    tx(db, () => removeMember(list.id, target));
+    const r = tx(db, () => removeMember(list.id, target));
     realtime?.userChanged(target);
+    for (const u of r.invitees || []) realtime?.sendToUser(u, { type: 'invitations' });
     realtime?.listChanged(list.id);
     for (const m of membersOf(list.id)) realtime?.userChanged(m.id);
     res.json({ ok: true });
@@ -563,6 +587,8 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ungültiges JSON' });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Anfrage zu groß' });
+    // other client errors raised by Express itself, e.g. a path with broken percent-encoding
+    if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'Ungültige Anfrage' });
     log.error(err);
     res.status(500).json({ error: 'Interner Serverfehler' });
   });

@@ -118,9 +118,12 @@ Läuft nginx direkt auf dem Host, ändere in der `docker-compose.yml` den Port a
 - Passwörter mit scrypt gehasht, Sitzungs-Tokens nur als SHA-256-Hash gespeichert
 - Sitzungen verfallen nach 90 Tagen ohne Nutzung (`SESSION_TTL_DAYS`), Passwortänderung meldet alle anderen Geräte ab, Sperren/Löschen trennt sofort
 - Rate-Limits: allgemein 600 Anfragen/Minute pro IP, Anmeldung 30/Minute, Sperre nach 10 Fehlversuchen pro Benutzername und IP für 15 Minuten, 10 Registrierungen/Stunde pro IP
+- Dieselbe Sperre gilt für die Passwortabfrage bei «Passwort ändern» und «Konto löschen» (10 Fehlversuche pro Konto)
 - Gleiche Antwortzeit bei unbekannten Benutzernamen (keine Konto-Erkennung über Timing)
 - Strenge Content-Security-Policy ohne Inline-Skripte, Clickjacking-Schutz, `nosniff`, `no-referrer`, `Cache-Control: no-store` für die API
 - WebSocket-Token im Header statt in der URL (taucht nicht in Proxy-Logs auf)
+- Höchstens 10 Live-Verbindungen pro Benutzer, Abmelden und Passwortänderung trennen die zugehörigen Live-Verbindungen
+- Einladungen eines Mitglieds verfallen, sobald es die Liste verlässt oder entfernt wird
 - Größenlimits für Anfragen (32 KB) und WebSocket-Nachrichten, Obergrenzen für Listen, Artikel und offene Einladungen
 - Jeder Zugriff wird serverseitig auf Listenmitgliedschaft geprüft; der letzte Admin kann nicht entfernt werden
 - `ADMIN_PASSWORD` muss mindestens 12 Zeichen haben
@@ -194,4 +197,4 @@ Alle Endpunkte unter `/api`, Anmeldung mit `Authorization: Bearer <token>`.
 | POST | `/lists/:id/items` | Artikel hinzufügen (vorhandener Artikel wird reaktiviert) |
 | PATCH/DELETE | `/items/:id` | Artikel ändern, abhaken, löschen |
 | GET/POST/PATCH/DELETE | `/admin/users[/:id]`, `/admin/settings`, `/admin/stats` | Administration |
-| WS | `/api/ws?token=…` | Live-Ereignisse (`list`, `lists`, `invitations`) |
+| WS | `/api/ws` | Live-Ereignisse (`list`, `lists`, `invitations`), Token im Header `Sec-WebSocket-Protocol: einkaufszettel, <token>` |
