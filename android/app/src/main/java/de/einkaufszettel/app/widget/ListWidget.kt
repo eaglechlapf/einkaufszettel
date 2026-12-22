@@ -48,38 +48,60 @@ import de.einkaufszettel.app.data.ApiClient
 import de.einkaufszettel.app.data.ApiException
 import de.einkaufszettel.app.data.Item
 import de.einkaufszettel.app.data.SessionStore
+import de.einkaufszettel.app.data.sharedHttpClient
 import android.appwidget.AppWidgetManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.glance.material3.ColorProviders
 import de.einkaufszettel.app.ui.theme.DarkColors
 import de.einkaufszettel.app.ui.theme.LightColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 
 /** Was das Widget gerade zeigen soll. */
 internal sealed interface WidgetState {
     data object NotConfigured : WidgetState
     data object LoggedOut : WidgetState
-    data class Error(val listId: Long, val message: String) : WidgetState
-    data class Loaded(val listId: Long, val name: String, val open: List<Item>, val done: Int) : WidgetState
+    /** [temporary]: der Server war gerade nicht erreichbar, ein späterer Versuch kann klappen. */
+    data class Error(val listId: Long, val message: String, val temporary: Boolean = false) : WidgetState
+    /** [problem]: Grund, warum die Liste zuletzt nicht aktualisiert werden konnte. */
+    data class Loaded(
+        val listId: Long,
+        val name: String,
+        val open: List<Item>,
+        val done: Int,
+        val problem: String? = null,
+    ) : WidgetState
 }
 
 class ListWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        WidgetStates.reload(context, appWidgetId)
-        provideContent {
-            // Beobachten statt einmal lesen: Glance ruft provideGlance nicht erneut auf,
-            // solange die Sitzung des Widgets noch läuft (rund 45 Sekunden).
-            val state by WidgetStates.flow(appWidgetId).collectAsState()
-            WidgetTheme {
-                state?.let { WidgetContent(it) }
+        // Nur wenn es noch nichts zu zeigen gibt (neuer Prozess), wird vor dem Zeichnen geladen
+        if (WidgetStates.flow(appWidgetId).value == null) WidgetStates.reload(context, appWidgetId)
+        coroutineScope {
+            // Sonst zuerst zeichnen, was da ist, und daneben nachladen: Das Zeichnen darf nicht am
+            // Netz hängen, das Android im Hintergrund sperren kann (strenger seit Android 15).
+            launch { WidgetStates.reloadIfStale(context, appWidgetId) }
+            provideContent {
+                // Beobachten statt einmal lesen: Glance ruft provideGlance nicht erneut auf,
+                // solange die Sitzung des Widgets noch läuft (rund 45 Sekunden).
+                val state by WidgetStates.flow(appWidgetId).collectAsState()
+                WidgetTheme {
+                    state?.let { WidgetContent(it) }
+                }
             }
         }
     }
@@ -87,21 +109,39 @@ class ListWidget : GlanceAppWidget() {
     companion object {
         /** Alle Widgets neu laden, z. B. nach Änderungen in der App. */
         suspend fun refreshAll(context: Context) {
-            val ids = AppWidgetManager.getInstance(context)
-                .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
-            ids.forEach { refresh(context, it) }
+            widgetIds(context).forEach { refresh(context, it) }
         }
 
         /** Ein Widget neu laden, egal ob seine Glance-Sitzung gerade läuft oder nicht. */
         suspend fun refresh(context: Context, appWidgetId: Int) {
             try {
                 WidgetStates.reload(context, appWidgetId)
-                ListWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId))
+                draw(context, appWidgetId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("ListWidget", "Widget $appWidgetId konnte nicht aktualisiert werden", e)
             }
+        }
+
+        /** Alle Widgets mit dem vorhandenen Stand neu zeichnen, ohne den Server zu fragen. */
+        suspend fun redrawAll(context: Context) {
+            widgetIds(context).forEach { appWidgetId ->
+                try {
+                    draw(context, appWidgetId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("ListWidget", "Widget $appWidgetId konnte nicht neu gezeichnet werden", e)
+                }
+            }
+        }
+
+        private fun widgetIds(context: Context): IntArray = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
+
+        private suspend fun draw(context: Context, appWidgetId: Int) {
+            ListWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId))
         }
     }
 }
@@ -111,7 +151,12 @@ internal object WidgetStates {
     private class Entry {
         val state = MutableStateFlow<WidgetState?>(null)
         val mutex = Mutex()
+        /** Zeitpunkt des letzten Ladeversuchs (Uhr seit Gerätestart), 0 = noch nie. */
+        @Volatile var loadedAt = 0L
     }
+
+    /** Im Widget abgehakte Artikel, deren Übertragung an den Server noch läuft. */
+    private val pendingChecked: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     private val entries = ConcurrentHashMap<Int, Entry>()
 
@@ -122,8 +167,60 @@ internal object WidgetStates {
     /** Lädt nacheinander, damit eine ältere Antwort nie eine neuere überschreibt. */
     suspend fun reload(context: Context, appWidgetId: Int) {
         val entry = entry(appWidgetId)
-        entry.mutex.withLock { entry.state.value = load(context, appWidgetId) }
+        entry.mutex.withLock {
+            val loaded = loadWithRetry(context, appWidgetId)
+            entry.loadedAt = SystemClock.elapsedRealtime()
+            entry.state.value = withoutItems(keepListOnFailure(entry.state.value, loaded), pendingChecked)
+        }
     }
+
+    /** Lädt nur, wenn der Stand nicht gerade eben geladen wurde (z. B. vom Auslöser des Neuzeichnens). */
+    suspend fun reloadIfStale(context: Context, appWidgetId: Int) {
+        val age = SystemClock.elapsedRealtime() - entry(appWidgetId).loadedAt
+        if (age > FRESH_MS) reload(context, appWidgetId)
+    }
+
+    /**
+     * Blendet einen im Widget abgehakten Artikel sofort aus. Er bleibt ausgeblendet, auch wenn
+     * zwischendurch neu geladen wird, bis [settleChecked] meldet, dass die Übertragung erledigt ist.
+     */
+    fun hideChecked(itemId: Long) {
+        pendingChecked.add(itemId)
+        entries.values.forEach { entry -> entry.state.update { it?.let { state -> withoutItems(state, pendingChecked) } } }
+    }
+
+    /** Die Übertragung ist durch (oder aufgegeben): Ab jetzt gilt wieder, was der Server sagt. */
+    fun settleChecked(itemId: Long) {
+        pendingChecked.remove(itemId)
+    }
+
+    internal fun withoutItems(state: WidgetState, hidden: Set<Long>): WidgetState {
+        if (state !is WidgetState.Loaded || hidden.isEmpty()) return state
+        val open = state.open.filterNot { it.id in hidden }
+        return if (open.size == state.open.size) state else state.copy(open = open, done = state.done + state.open.size - open.size)
+    }
+
+    /** Ein einzelner Fehlversuch (Funkloch, Server startet gerade neu) soll nicht gleich als Fehler erscheinen. */
+    private suspend fun loadWithRetry(context: Context, appWidgetId: Int): WidgetState {
+        val first = load(context, appWidgetId)
+        if (first !is WidgetState.Error || !first.temporary) return first
+        delay(RETRY_DELAY_MS)
+        return load(context, appWidgetId)
+    }
+
+    /**
+     * Ist der Server gerade nicht erreichbar, bleibt die zuletzt geladene Liste stehen und
+     * bekommt nur einen Hinweis. Die Fehlermeldung allein erscheint erst, wenn es nichts zu zeigen gibt.
+     */
+    internal fun keepListOnFailure(old: WidgetState?, new: WidgetState): WidgetState =
+        if (new is WidgetState.Error && new.temporary && old is WidgetState.Loaded && old.listId == new.listId) {
+            old.copy(problem = new.message)
+        } else {
+            new
+        }
+
+    private const val RETRY_DELAY_MS = 2_000L
+    private const val FRESH_MS = 5_000L
 
     fun remove(appWidgetId: Int) {
         entries.remove(appWidgetId)
@@ -144,7 +241,9 @@ internal object WidgetStates {
             when (e.status) {
                 401 -> WidgetState.LoggedOut
                 403, 404 -> WidgetState.Error(listId, "Liste nicht mehr verfügbar")
-                else -> WidgetState.Error(listId, "Server nicht erreichbar")
+                // der genaue Grund hilft beim Eingrenzen (kein Netz, Zeitüberschreitung, Fehler vom Server)
+                0 -> WidgetState.Error(listId, e.message ?: "Server nicht erreichbar", temporary = true)
+                else -> WidgetState.Error(listId, "Server meldet Fehler ${e.status}", temporary = true)
             }
         }
     }
@@ -160,10 +259,11 @@ internal fun WidgetTheme(content: @Composable () -> Unit) {
 }
 
 /** API-Client mit der gespeicherten Anmeldung der App, oder null wenn abgemeldet. */
-internal suspend fun widgetApi(context: Context): ApiClient? {
+internal suspend fun widgetApi(context: Context, http: OkHttpClient = sharedHttpClient): ApiClient? {
     val s = SessionStore(context.applicationContext).load()
     if (s.token == null || s.serverUrl.isBlank()) return null
-    return ApiClient().apply {
+    // eigener ApiClient (Adresse und Token aus dem Speicher), aber die gemeinsame Verbindung der App
+    return ApiClient(http).apply {
         baseUrl = s.serverUrl
         token = s.token
     }
@@ -194,6 +294,14 @@ internal fun WidgetContent(state: WidgetState) {
             }
             is WidgetState.Loaded -> {
                 Header(state.listId, state.name, state.open.size)
+                if (state.problem != null) {
+                    Text(
+                        text = "Nicht aktualisiert: ${state.problem}",
+                        maxLines = 2,
+                        style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp),
+                        modifier = GlanceModifier.padding(top = 2.dp),
+                    )
+                }
                 Spacer(GlanceModifier.height(8.dp))
                 if (state.open.isEmpty()) {
                     Message(if (state.done > 0) "Alles erledigt!" else "Die Liste ist leer.", openAppIntent(context, state.listId))
@@ -291,14 +399,27 @@ internal fun ItemRow(item: Item) {
 internal val ItemIdKey = ActionParameters.Key<Long>("itemId")
 internal val ListIdKey = ActionParameters.Key<Long>("listId")
 
-/** Antippen eines Artikels: als erledigt markieren. */
+/**
+ * Antippen eines Artikels: als erledigt markieren. Der Artikel verschwindet sofort aus dem Widget,
+ * ohne auf den Server zu warten. Klappt die Übertragung nicht gleich, holt [CheckItemWorker] sie nach.
+ */
 class CheckItemAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val itemId = parameters[ItemIdKey] ?: return
-        val api = widgetApi(context) ?: return
-        runCatching { api.setChecked(itemId, true) }
-        ListWidget.refreshAll(context)
+        WidgetStates.hideChecked(itemId)
+        ListWidget.redrawAll(context)
+        // Kurze Frist: Diese Aktion läuft in einem Broadcast, der nicht lange dauern darf
+        when (CheckItemWorker.send(context, itemId, widgetApi(context, quickHttpClient))) {
+            CheckItemWorker.Outcome.DONE -> CheckItemWorker.finish(context, itemId, done = true)
+            CheckItemWorker.Outcome.REFUSED -> CheckItemWorker.finish(context, itemId, done = false)
+            CheckItemWorker.Outcome.TRY_LATER -> CheckItemWorker.enqueue(context, itemId)
+        }
     }
+}
+
+/** Die gemeinsame Verbindung der App, aber mit kurzer Frist für die ganze Anfrage. */
+private val quickHttpClient: OkHttpClient by lazy {
+    sharedHttpClient.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
 }
 
 class RefreshAction : ActionCallback {
