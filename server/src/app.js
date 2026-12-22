@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { tx, getSettings, setSetting } from './db.js';
 import {
   hashPassword, verifyPassword, needsRehash, createSession, userForToken, tokenFromRequest,
-  publicUser, hashToken, LoginLimiter, RateLimiter, verifyAgainstDummy, clientKey, BusyError,
+  publicUser, hashToken, LoginLimiter, RateLimiter, verifyAgainstDummy, clientKey, BusyError, trimSessions, trustedProxies,
 } from './auth.js';
 import { createAppUpdates } from './appUpdate.js';
 
@@ -99,9 +99,8 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   const limiter = new LoginLimiter();
   app.disable('x-powered-by');
   // TRUST_PROXY: "false" (nur localhost), "true" (alles – nur wenn der Port NICHT direkt erreichbar ist)
-  // oder eine Liste wie "loopback, uniquelocal" bzw. IP/Subnetz des Reverse Proxys.
-  const tp = (process.env.TRUST_PROXY || 'false').trim();
-  app.set('trust proxy', tp === 'true' ? true : tp === 'false' ? 'loopback' : tp.split(',').map((x) => x.trim()).filter(Boolean));
+  // oder eine Liste wie "loopback, docker" bzw. IP/Subnetz des Reverse Proxys.
+  app.set('trust proxy', trustedProxies(process.env.TRUST_PROXY));
   // Only the proxy that connects to us directly is believed, never an address further left in
   // X-Forwarded-For: those entries come from the client and could be made up to dodge the rate limits.
   const trustedPeer = app.get('trust proxy fn');
@@ -217,16 +216,74 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
     for (const u of invitees) realtime?.sendToUser(u, { type: 'invitations' });
   }
 
-  /** Confirm the caller's current password, with the same lockout as the login. */
+  /** Log the user in on a new device. */
+  function startSession(req, userId) {
+    const token = createSession(db, userId, req.body?.client || req.headers['user-agent']);
+    for (const ended of trimSessions(db, userId, token)) realtime?.disconnectSession(userId, ended);
+    return token;
+  }
+
+  /** Run a password check that counts as a failed attempt from the start, until it turns out to be right. */
+  async function countedCheck(attempts, key, name, check) {
+    attempts.fail(key, name);
+    let ok;
+    try {
+      ok = await check();
+    } catch (e) {
+      attempts.undo(key, name); // not checked at all, e.g. too busy
+      throw e;
+    }
+    if (ok) attempts.undo(key, name);
+    return ok;
+  }
+
+  /** After waiting for a password hash: the session may have been ended meanwhile. */
+  function requireSessionStill(req) {
+    if (!userForToken(db, tokenFromRequest(req))) fail(401, 'Nicht angemeldet');
+  }
+
+  /**
+   * Confirm the caller's current password, with the same lockout as the login.
+   * @returns the hash it was checked against
+   */
   async function confirmPassword(req, value, message) {
     if (passwordLimiter.isBlocked('me', req.user.id)) fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
-    const current = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
-    if (!current || !(await verifyPassword(typeof value === 'string' ? value.slice(0, 200) : '', current.password_hash))) {
-      passwordLimiter.fail('me', req.user.id);
+    const hash = q('SELECT password_hash FROM users WHERE id = ?').get(req.user.id).password_hash;
+    const ok = await countedCheck(passwordLimiter, 'me', req.user.id,
+      () => verifyPassword(typeof value === 'string' ? value.slice(0, 200) : '', hash));
+    if (!ok) {
       audit('password-check-failed', req);
       fail(400, message);
     }
     passwordLimiter.reset('me', req.user.id);
+    requireSessionStill(req);
+    return hash;
+  }
+
+  /**
+   * Check a login. Hashing takes a moment, and the password may be changed meanwhile: the result only
+   * counts if the stored hash is still the same one, otherwise the new hash is checked.
+   * @returns the user, or null if the password is wrong
+   */
+  async function checkLogin(username, pw) {
+    const load = () => q('SELECT * FROM users WHERE username = ?').get(username);
+    let user = load();
+    if (!user) return verifyAgainstDummy(pw).then(() => null);
+    while (user) {
+      const { password_hash: checked } = user;
+      if (!(await verifyPassword(pw, checked))) return null;
+      if (needsRehash(checked)) {
+        // renew hashes made with older settings; only if the password was not changed meanwhile
+        const renewed = await hashPassword(pw);
+        const { changes } = q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(renewed, user.id, checked);
+        user = load();
+        if (changes) return user;
+      } else {
+        user = load();
+        if (user?.password_hash === checked) return user;
+      }
+    }
+    return null;
   }
 
   function adminCount() {
@@ -264,7 +321,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
         .run(username, displayName, passwordHash, isAdmin);
       return q('SELECT * FROM users WHERE id = ?').get(lastInsertRowid);
     });
-    const token = createSession(db, user.id, req.body?.client || req.headers['user-agent']);
+    const token = startSession(req, user.id);
     audit('register', req, { user: user.username, admin: user.is_admin ? 'yes' : undefined });
     res.status(201).json({ token, user: publicUser(user) });
   });
@@ -276,24 +333,14 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
       audit('login-blocked', req, { user: username });
       fail(429, 'Zu viele Fehlversuche, bitte später erneut versuchen');
     }
-    const found = q('SELECT * FROM users WHERE username = ?').get(username);
-    const ok = found ? await verifyPassword(pw, found.password_hash) : await verifyAgainstDummy(pw);
-    if (!ok) {
-      limiter.fail(req.ip, username);
+    const user = await countedCheck(limiter, req.ip, username, () => checkLogin(username, pw));
+    if (!user) {
       audit('login-failed', req, { user: username });
       fail(401, 'Benutzername oder Passwort falsch');
     }
-    // the account may have changed while the password was checked
-    const user = q('SELECT * FROM users WHERE id = ?').get(found.id);
-    if (!user) fail(401, 'Benutzername oder Passwort falsch');
     if (user.disabled) fail(403, 'Dieses Konto ist gesperrt');
     limiter.reset(req.ip, username);
-    if (needsRehash(user.password_hash)) {
-      // renew hashes made with older settings; only if the password was not changed meanwhile
-      const renewed = await hashPassword(pw);
-      q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(renewed, user.id, user.password_hash);
-    }
-    const token = createSession(db, user.id, req.body?.client || req.headers['user-agent']);
+    const token = startSession(req, user.id);
     res.json({ token, user: publicUser(user) });
   });
 
@@ -341,14 +388,17 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
   auth.patch('/me', async (req, res) => {
     const displayName = str(req.body?.displayName, 'Anzeigename', { max: 60, optional: true });
     let passwordHash;
+    let oldHash;
     if (req.body?.newPassword !== undefined) {
       const newPassword = password(req.body.newPassword, 'Neues Passwort', req.user.username);
-      await confirmPassword(req, req.body.currentPassword, 'Aktuelles Passwort ist falsch');
+      oldHash = await confirmPassword(req, req.body.currentPassword, 'Aktuelles Passwort ist falsch');
       passwordHash = await hashPassword(newPassword);
+      requireSessionStill(req);
     }
-    if (displayName !== undefined) q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, req.user.id);
     if (passwordHash) {
-      q('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, req.user.id);
+      // Not if someone else set a new password meanwhile, e.g. an admin after the account was stolen
+      const { changes } = q('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?').run(passwordHash, req.user.id, oldHash);
+      if (!changes) fail(409, 'Das Passwort wurde gerade geändert, bitte erneut versuchen');
       // log out all other sessions
       const session = hashToken(tokenFromRequest(req));
       q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, session);
@@ -356,6 +406,7 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
       audit('password-changed', req);
     }
     if (displayName !== undefined) {
+      q('UPDATE users SET display_name = ? WHERE id = ?').run(displayName, req.user.id);
       const lists = q('SELECT list_id FROM list_members WHERE user_id = ?').all(req.user.id);
       for (const l of lists) realtime?.listChanged(l.list_id);
     }

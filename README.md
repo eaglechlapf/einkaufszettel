@@ -43,7 +43,7 @@ Alle Werte der `docker-compose.yml` lassen sich über Umgebungsvariablen setzen:
 | `INSTANCE_NAME` | `Einkaufszettel` | Angezeigter Name |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | Legt beim Start ein Admin-Konto an, falls es noch nicht existiert (Passwort mind. 12 Zeichen). Ein vorhandenes Konto mit diesem Namen wird nicht verändert und nicht zum Admin gemacht |
 | `REGISTRATION_OPEN` | – | Leer = Selbstregistrierung ist aus und im Admin-Bereich umschaltbar. `true`/`false` erzwingt die Einstellung bei jedem Start |
-| `TRUST_PROXY` | `loopback, uniquelocal` | Adressen, von denen ein Reverse Proxy zugreifen darf. Nur der direkt verbundene Proxy zählt: Von ihm wird der letzte Eintrag in `X-Forwarded-For` als Client-IP übernommen. Am genauesten ist die IP oder das Docker-Subnetz deines nginx, `false`, wenn kein Proxy davor steht |
+| `TRUST_PROXY` | `loopback, docker` | Adressen, von denen ein Reverse Proxy zugreifen darf. Nur der direkt verbundene Proxy zählt: Von ihm wird der letzte Eintrag in `X-Forwarded-For` als Client-IP übernommen. `docker` steht für die Netze dieses Containers und passt, wenn nginx auf demselben Host oder im selben Docker-Netz läuft. Läuft nginx auf einem anderen Gerät, trag dessen IP ein. `uniquelocal` (alle privaten Adressen) ist nicht empfohlen: Damit kann jedes Gerät im Heimnetz die Rate-Limits umgehen. `false`, wenn kein Proxy davor steht |
 | `SESSION_TTL_DAYS` | `90` | Sitzungen verfallen nach so vielen Tagen ohne Nutzung |
 | `SESSION_MAX_DAYS` | `365` | Spätestens so viele Tage nach der Anmeldung ist eine neue Anmeldung nötig |
 | `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
@@ -125,6 +125,7 @@ Der Port ist im Standard an `127.0.0.1` gebunden, der Dienst ist also nur über 
 - Rate-Limits: allgemein 600 Anfragen/Minute pro IP, Anmeldung 30/Minute, Sperre nach 10 Fehlversuchen pro Benutzername und IP für 15 Minuten, 10 Registrierungen/Stunde pro IP. IPv6-Adressen zählen pro /64-Netz
 - Zusätzlich Sperre nach 50 Fehlversuchen pro Benutzername in 15 Minuten, egal von wie vielen Adressen. Bestehende Sitzungen laufen dabei weiter
 - Anmeldungen, Fehlversuche und Admin-Aktionen stehen als `[audit]`-Zeilen im Container-Log
+- Pro Konto sind höchstens 20 Sitzungen möglich, eine weitere Anmeldung beendet die am längsten unbenutzte
 - Dieselbe Sperre gilt für die Passwortabfrage bei «Passwort ändern» und «Konto löschen» (10 Fehlversuche pro Konto)
 - Gleiche Antwortzeit bei unbekannten Benutzernamen (keine Konto-Erkennung über Timing)
 - Strenge Content-Security-Policy ohne Inline-Skripte, Clickjacking-Schutz, `nosniff`, `no-referrer`, `Cache-Control: no-store` für die API
@@ -152,7 +153,7 @@ Mit einem eigenen, kostenlosen Firebase-Projekt meldet der Server Änderungen so
 
 1. In der [Firebase-Konsole](https://console.firebase.google.com/) ein Projekt anlegen (Google Analytics wird nicht gebraucht).
 2. Eine Android-App mit dem Paketnamen `net.eaglechlapf.einkaufszettel` hinzufügen und `google-services.json` herunterladen.
-3. *Projekteinstellungen → Dienstkonten → Neuen privaten Schlüssel generieren*: lädt den Dienstkonto-Schlüssel herunter. Er ist geheim und gehört nie in ein Git-Repo.
+3. Ein eigenes Dienstkonto anlegen, das nur Nachrichten senden darf: in der [Google Cloud Console](https://console.cloud.google.com/iam-admin/serviceaccounts) dasselbe Projekt wählen, *Dienstkonto erstellen*, als einzige Rolle *Firebase Cloud Messaging API Admin* (`roles/firebasecloudmessaging.admin`) vergeben. Danach beim Konto unter *Schlüssel* einen neuen Schlüssel vom Typ JSON erstellen. Er ist geheim und gehört nie in ein Git-Repo. Der Schlüssel aus *Projekteinstellungen → Dienstkonten* in Firebase funktioniert auch, hat aber Zugriff auf das ganze Firebase-Projekt, Google [rät davon ab](https://firebase.google.com/docs/cloud-messaging/control-access).
 4. In Portainer beim Stack `FCM_GOOGLE_SERVICES` auf den Inhalt der ersten und `FCM_SERVICE_ACCOUNT` auf den Inhalt der zweiten Datei setzen und den Stack neu starten. Macht das Einfügen Probleme, geht auch der Inhalt als Base64.
 5. Im Container-Log steht danach «Push ist eingerichtet». Die App einmal öffnen, damit sich das Handy anmeldet.
 
@@ -160,11 +161,11 @@ Der Server muss `oauth2.googleapis.com` und `fcm.googleapis.com` erreichen, das 
 
 ### App-Updates
 
-Die App prüft beim Start über deinen Server, ob es ein neueres Release gibt, und zeigt dann einen Hinweis. «Installieren» lädt die APK über deinen Server und öffnet die Android-Installation (beim ersten Mal fragt Android, ob die App Updates installieren darf). Bei öffentlichem Repo funktioniert das ohne Einstellung. Bei privatem Repo zusätzlich `APP_UPDATE_TOKEN` setzen: auf GitHub unter *Settings → Developer settings → Fine-grained tokens* einen Token nur für dieses Repo mit *Contents: Read-only* erstellen. Der Token wird nie an die App weitergegeben. In der App unter Konto lässt sich auch von Hand nach Updates suchen.
+Die App prüft beim Start über deinen Server, ob es ein neueres Release gibt, und zeigt dann einen Hinweis. «Installieren» lädt die APK über deinen Server und öffnet die Android-Installation (beim ersten Mal fragt Android, ob die App Updates installieren darf). Vorher prüft die App, ob die Datei denselben Paketnamen und dieselbe Signatur hat wie sie selbst. Bei öffentlichem Repo funktioniert das ohne Einstellung. Bei privatem Repo zusätzlich `APP_UPDATE_TOKEN` setzen: auf GitHub unter *Settings → Developer settings → Fine-grained tokens* einen Token nur für dieses Repo mit *Contents: Read-only* erstellen. Der Token wird nie an die App weitergegeben. In der App unter Konto lässt sich auch von Hand nach Updates suchen.
 
 ### APK bauen
 
-**Mit GitHub Actions (empfohlen):** Repository auf GitHub hochladen. Der Workflow `.github/workflows/build.yml` testet den Server, baut das Docker-Image nach `ghcr.io/<name>/einkaufszettel` und die APK (unter „Actions“ → Lauf → Artefakt `einkaufszettel-apk`). Bei einem Tag wie `v1.0.0` wird die APK zusätzlich als Release veröffentlicht.
+**Mit GitHub Actions (empfohlen):** Repository auf GitHub hochladen. Der Workflow `.github/workflows/build.yml` testet den Server, baut das Docker-Image nach `ghcr.io/<name>/einkaufszettel` und die APK (unter „Actions“ → Lauf → Artefakt `einkaufszettel-apk`). Bei einem Tag wie `v1.0.0` oder einer neuen `versionName` auf `main` wird die APK zusätzlich als Release veröffentlicht.
 
 Damit Updates der App sich über die alte Version installieren lassen, braucht es einen festen Signaturschlüssel. Einmalig erzeugen:
 
@@ -174,6 +175,8 @@ base64 -w0 release.jks   # Ausgabe als Secret speichern
 ```
 
 und als Repository-Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` hinterlegen. Ohne diese Secrets wird mit einem Debug-Schlüssel signiert (funktioniert, aber Updates erfordern dann eine Neuinstallation).
+
+Der Schlüssel ist nur im letzten Job verfügbar, der keinen Code aus dem Repo oder aus Paketen ausführt. Builds von Pull Requests sind deshalb mit einem Wegwerf-Schlüssel signiert und lassen sich nicht über die installierte App installieren. Eine richtig signierte Testversion eines Branches baut *Actions → Build → Run workflow* (Artefakt `einkaufszettel-apk-signiert`).
 
 **Lokal:** Ordner `android/` in Android Studio öffnen und „Run“ drücken, oder `./gradlew assembleDebug`.
 

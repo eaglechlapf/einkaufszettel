@@ -9,9 +9,10 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
+import express from 'express';
 import { openDatabase, setSetting } from '../src/db.js';
 import { Realtime } from '../src/realtime.js';
-import { LoginLimiter, clientKey, hashPassword, verifyPassword, needsRehash } from '../src/auth.js';
+import { LoginLimiter, clientKey, hashPassword, verifyPassword, needsRehash, trustedProxies } from '../src/auth.js';
 
 // like the compose file: every private address may be a proxy
 process.env.TRUST_PROXY = 'loopback, uniquelocal';
@@ -200,4 +201,83 @@ test('ADMIN_USERNAME creates a new admin but never promotes an existing account'
   check.close();
   fs.rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(users, { Chef: 0, 'wirklich-admin': 1 });
+});
+
+test('a login with the old password does not survive a password change', { timeout: 60_000 }, async () => {
+  const { body } = await api('POST', '/auth/register', { username: 'wechsel', password: 'altes-Wort-1' });
+  let current = 'altes-Wort-1';
+  for (const next of ['neues-Wort-2', 'neues-Wort-3']) {
+    const change = api('PATCH', '/me', { currentPassword: current, newPassword: next }, body.token);
+    const logins = [];
+    for (let i = 0; i < 6; i++) {
+      logins.push(login('wechsel', current, `198.51.100.${i + 1}`));
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    assert.equal((await change).status, 200);
+    for (const r of await Promise.all(logins)) {
+      if (r.status === 200) assert.equal((await api('GET', '/me', null, r.body.token)).status, 401);
+    }
+    assert.equal((await api('GET', '/me', null, body.token)).status, 200);
+    current = next;
+  }
+  assert.equal((await login('wechsel', current, '198.51.100.99')).status, 200);
+});
+
+test('a password reset by an admin is not undone by a change that was already running', { timeout: 30_000 }, async () => {
+  const { body } = await api('POST', '/auth/register', { username: 'reset', password: 'altes-Wort-1' });
+  const change = api('PATCH', '/me', { currentPassword: 'altes-Wort-1', newPassword: 'vom-Angreifer-2' }, body.token);
+  await new Promise((r) => setTimeout(r, 20));
+  const renewed = await hashPassword('vom-Admin-gesetzt-3');
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(renewed, body.user.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(body.user.id);
+  assert.equal((await change).status, 401);
+  assert.equal(db.prepare('SELECT password_hash AS h FROM users WHERE id = ?').get(body.user.id).h, renewed);
+});
+
+test('wrong passwords sent at the same time do not slip past the lockout', { timeout: 30_000 }, async () => {
+  const { body } = await api('POST', '/auth/register', { username: 'parallel', password: 'geheim123' });
+  const count = (rs, status) => rs.filter((r) => r.status === status).length;
+  const changes = await Promise.all(Array.from({ length: 25 }, (_, i) =>
+    api('PATCH', '/me', { currentPassword: `falsch${i}`, newPassword: 'irgendwas123' }, body.token)));
+  assert.deepEqual([count(changes, 400), count(changes, 429)], [10, 15]);
+  const logins = await Promise.all(Array.from({ length: 25 }, (_, i) => login('parallel', `falsch${i}`, '203.0.113.77')));
+  assert.deepEqual([count(logins, 401), count(logins, 429)], [10, 15]);
+});
+
+test('right passwords do not count towards the lockout', () => {
+  const l = new LoginLimiter();
+  for (let i = 0; i < 100; i++) { l.fail('1.2.3.4', 'anna'); l.undo('1.2.3.4', 'anna'); }
+  assert.equal(l.isBlocked('1.2.3.4', 'anna'), false);
+  assert.equal(l.attempts.size, 0);
+  clearInterval(l.timer);
+});
+
+test('a further login ends the session that was unused for longest', { timeout: 30_000 }, async () => {
+  const { body } = await api('POST', '/auth/register', { username: 'viele', password: 'geheim123' });
+  const add = db.prepare('INSERT INTO sessions (token_hash, user_id, last_used_at) VALUES (?, ?, ?)');
+  for (let i = 0; i < 25; i++) add.run(`s${i}`, body.user.id, `2026-01-01T00:00:${String(i).padStart(2, '0')}.000Z`);
+  const r = await login('viele', 'geheim123', '203.0.113.90');
+  assert.equal(r.status, 200);
+  const left = db.prepare('SELECT token_hash AS h FROM sessions WHERE user_id = ?').all(body.user.id).map((s) => s.h);
+  assert.equal(left.length, 20);
+  assert.ok(!left.includes('s0') && left.includes('s24'));
+  assert.equal((await api('GET', '/me', null, body.token)).status, 200);
+});
+
+test('a device name that is not text is ignored', { timeout: 30_000 }, async () => {
+  const r = await api('POST', '/auth/login', { username: 'ben', password: 'geheim123', client: { toString: null } }, null, { 'x-forwarded-for': '203.0.113.91' });
+  assert.equal(r.status, 200);
+});
+
+test('TRUST_PROXY=docker trusts the own container networks, not the home network', () => {
+  const interfaces = {
+    lo: [{ address: '127.0.0.1', cidr: '127.0.0.1/8', internal: true }],
+    eth0: [{ address: '172.18.0.5', cidr: '172.18.0.5/16', internal: false }],
+  };
+  const trust = express().set('trust proxy', trustedProxies('loopback, docker', interfaces)).get('trust proxy fn');
+  const trusted = (a) => trust(a, 0);
+  assert.ok(trusted('127.0.0.1') && trusted('172.18.0.1') && trusted('::ffff:172.18.0.9'));
+  assert.ok(!trusted('192.168.1.20') && !trusted('10.0.0.5') && !trusted('172.19.0.1') && !trusted('203.0.113.1'));
+  assert.deepEqual(trustedProxies(undefined), ['loopback']);
+  assert.equal(trustedProxies('true'), true);
 });

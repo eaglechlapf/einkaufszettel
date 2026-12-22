@@ -115,9 +115,18 @@ export function createPush({
 
   const waiting = new Set();
   let timer = null;
+  let sending = false;
+
+  function schedule() {
+    // Immer nur ein Durchgang: Änderungen während des Sendens kommen gesammelt in den nächsten
+    if (!enabled || timer || sending || !waiting.size) return;
+    timer = setTimeout(flush, debounceMs);
+    timer.unref();
+  }
 
   async function flush() {
     timer = null;
+    sending = true;
     const users = [...waiting];
     waiting.clear();
     try {
@@ -131,6 +140,9 @@ export function createPush({
       if (failed) throw failed;
     } catch (e) {
       log.warn?.(`Push fehlgeschlagen: ${e.message}`);
+    } finally {
+      sending = false;
+      schedule();
     }
   }
 
@@ -152,10 +164,7 @@ export function createPush({
     notify(userIds) {
       if (!enabled) return;
       for (const id of userIds) waiting.add(id);
-      if (waiting.size && !timer) {
-        timer = setTimeout(flush, debounceMs);
-        timer.unref();
-      }
+      schedule();
     },
   };
 }

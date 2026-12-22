@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
+import os from 'node:os';
 import { promisify } from 'node:util';
 
 const scrypt = promisify(crypto.scrypt);
@@ -96,8 +97,19 @@ export function hashToken(token) {
 export function createSession(db, userId, client) {
   const token = crypto.randomBytes(32).toString('base64url');
   db.prepare('INSERT INTO sessions (token_hash, user_id, client) VALUES (?, ?, ?)')
-    .run(hashToken(token), userId, client ? String(client).slice(0, 200) : null);
+    .run(hashToken(token), userId, typeof client === 'string' && client ? client.slice(0, 200) : null);
   return token;
+}
+
+/** A user can be logged in on this many devices, a further login ends the session unused for longest. */
+export const MAX_SESSIONS_PER_USER = 20;
+
+/** Delete the sessions above the limit, but never the one of `keepToken`. @returns {string[]} their token hashes */
+export function trimSessions(db, userId, keepToken) {
+  return db.prepare(`DELETE FROM sessions WHERE token_hash IN (
+      SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash != ?
+      ORDER BY last_used_at DESC, rowid DESC LIMIT -1 OFFSET ?)
+    RETURNING token_hash`).all(userId, hashToken(keepToken), MAX_SESSIONS_PER_USER - 1).map((r) => r.token_hash);
 }
 
 const days = (value, fallback) => {
@@ -172,6 +184,21 @@ export function clientKey(ip) {
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
+/**
+ * Value for Express' "trust proxy" from TRUST_PROXY: "false" (only localhost), "true" (everything) or a
+ * list. In a list, "docker" stands for the networks this container is attached to: nginx connects from
+ * there, be it on the host (through the gateway) or in a container of the same network. Devices in the
+ * home network have other addresses and cannot pass off a made-up X-Forwarded-For as their own address.
+ */
+export function trustedProxies(value, interfaces = os.networkInterfaces()) {
+  const v = (value || 'false').trim();
+  if (v === 'true') return true;
+  if (v === 'false') return ['loopback'];
+  return v.split(',').map((x) => x.trim()).filter(Boolean).flatMap((x) => (x === 'docker'
+    ? Object.values(interfaces).flat().filter((i) => !i.internal && i.cidr).map((i) => i.cidr)
+    : [x]));
+}
+
 /** Fixed-window rate limiter per key (usually the client IP). */
 export class RateLimiter {
   constructor(max, windowMs) {
@@ -232,6 +259,10 @@ export class LoginLimiter {
     const [perClient, perName] = this.keys(ip, username);
     return this.count(perClient) >= this.max || this.count(perName) >= this.maxPerUsername;
   }
+  /**
+   * Count an attempt. Call it before the password check and take it back with undo() if the password
+   * was right: otherwise many attempts sent at once would all pass before the first one is counted.
+   */
   fail(ip, username) {
     // bounded memory: under a flood of made-up usernames, drop the oldest entries first
     if (this.attempts.size > 100000) {
@@ -242,6 +273,13 @@ export class LoginLimiter {
       const e = this.attempts.get(k);
       if (!e || Date.now() - e.first > this.windowMs) this.attempts.set(k, { first: Date.now(), count: 1 });
       else e.count++;
+    }
+  }
+  /** Take back an attempt that turned out not to be a wrong password. */
+  undo(ip, username) {
+    for (const k of this.keys(ip, username)) {
+      const e = this.attempts.get(k);
+      if (e && --e.count <= 0) this.attempts.delete(k);
     }
   }
   /** After a successful login: forget this client's failures (the per-username count stays). */
