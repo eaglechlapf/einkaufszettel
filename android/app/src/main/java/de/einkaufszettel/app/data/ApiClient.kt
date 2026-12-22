@@ -25,14 +25,21 @@ val AppJson = Json {
     encodeDefaults = true
 }
 
-/** Thin REST client for the Einkaufszettel server. */
-class ApiClient(
-    val http: OkHttpClient = OkHttpClient.Builder()
+/**
+ * One HTTP client for the whole process. App and widget share its connection pool, so a widget
+ * refresh reuses the open connection instead of building a new one (with a new TLS handshake)
+ * for every load.
+ */
+val sharedHttpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS)
-        .build(),
-) {
+        .build()
+}
+
+/** Thin REST client for the Einkaufszettel server. */
+class ApiClient(val http: OkHttpClient = sharedHttpClient) {
     @Volatile var baseUrl: String = ""
     @Volatile var token: String? = null
 
@@ -59,7 +66,7 @@ class ApiClient(
                 throw ApiException(0, "Ungültige Server-Adresse")
             }
             response.use { res ->
-                val text = res.body?.string().orEmpty()
+                val text = res.body.string()
                 val json = runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
                 if (!res.isSuccessful) {
                     val msg = (json as? JsonObject)?.get("error")?.jsonPrimitive?.contentOrNull
@@ -147,10 +154,10 @@ class ApiClient(
         }
         response.use { res ->
             if (!res.isSuccessful) {
-                val msg = runCatching { AppJson.parseToJsonElement(res.body?.string().orEmpty()).str("error") }.getOrNull()
+                val msg = runCatching { AppJson.parseToJsonElement(res.body.string()).str("error") }.getOrNull()
                 throw ApiException(res.code, msg ?: "Download fehlgeschlagen (${res.code})")
             }
-            val body = res.body ?: throw ApiException(0, "Leere Antwort")
+            val body = res.body
             val total = body.contentLength()
             dest.parentFile?.mkdirs()
             val tmp = java.io.File(dest.path + ".part")
