@@ -67,6 +67,8 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // Nur der Empfang von Push-Signalen, ohne Analytics. Zugangsdaten kommen vom Server (PushSetup).
+    implementation("com.google.firebase:firebase-messaging:25.1.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

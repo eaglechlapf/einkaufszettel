@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_used_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+-- Handys mit Widget, die bei Änderungen ein Push-Signal bekommen. Endet mit der Sitzung.
+CREATE TABLE IF NOT EXISTS push_devices (
+  session TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+  fid TEXT NOT NULL UNIQUE
+);
+
 CREATE TABLE IF NOT EXISTS lists (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,

@@ -125,6 +125,11 @@ class ApiClient(
         call("POST", "/lists/$listId/invitations", obj("username" to username)).decode()
     suspend fun cancelInvitation(listId: Long, invId: Long) { call("DELETE", "/lists/$listId/invitations/$invId") }
 
+    // ----- Push -----
+    suspend fun pushConfig(): PushConfig = call("GET", "/push/config").decode()
+    suspend fun registerPush(fid: String) { call("PUT", "/push/device", obj("fid" to fid)) }
+    suspend fun unregisterPush() { call("DELETE", "/push/device") }
+
     // ---------- App-Updates ----------
     suspend fun latestApp(): AppRelease = call("GET", "/app/latest").decode()
 

@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import de.einkaufszettel.app.push.PushSetup
 import de.einkaufszettel.app.widget.ListWidget
+import de.einkaufszettel.app.widget.WidgetRefreshWorker
 import java.time.Instant
 
 /** Zustand des Update-Hinweises */
@@ -226,13 +228,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onBackground() {
         foreground = false
         live.stop()
-        touchWidgets()
+        // Ein noch laufendes Laden könnte jetzt am gesperrten Netz scheitern, der Auftrag übernimmt
+        widgetJob?.cancel()
+        WidgetRefreshWorker.enqueue(getApplication())
     }
 
     private fun onLoggedIn() {
         if (foreground) live.start()
         refreshAll()
         touchWidgets()
+        viewModelScope.launch { PushSetup.sync(getApplication(), appStart = true) }
         checkForUpdate()
         pendingListId?.let { pendingListId = null; openFromWidget(it) }
         viewModelScope.launch {

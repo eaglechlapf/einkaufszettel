@@ -73,7 +73,7 @@ class ListWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        WidgetStates.reload(context, appWidgetId)
+        WidgetPrefs.setShown(context, appWidgetId, WidgetStates.reload(context, appWidgetId).hashCode())
         provideContent {
             // Beobachten statt einmal lesen: Glance ruft provideGlance nicht erneut auf,
             // solange die Sitzung des Widgets noch läuft (rund 45 Sekunden).
@@ -94,26 +94,40 @@ class ListWidget : GlanceAppWidget() {
             .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
 
         /** Ein Widget neu laden, egal ob seine Glance-Sitzung gerade läuft oder nicht. */
-        suspend fun refresh(context: Context, appWidgetId: Int) = safely(appWidgetId) {
-            WidgetStates.reload(context, appWidgetId)
-            draw(context, appWidgetId)
+        suspend fun refresh(context: Context, appWidgetId: Int) {
+            safely(appWidgetId) {
+                draw(context, appWidgetId, WidgetStates.reload(context, appWidgetId))
+                true
+            }
         }
 
-        /** Für die Abfrage im Hintergrund: zeichnet nur, wenn sich wirklich etwas geändert hat. */
-        suspend fun refreshIfChanged(context: Context, appWidgetId: Int) = safely(appWidgetId) {
-            if (WidgetStates.poll(context, appWidgetId)) draw(context, appWidgetId)
+        /**
+         * Für den Hintergrund: zeichnet nur, wenn sich wirklich etwas geändert hat. Ist der Server
+         * nicht erreichbar (z. B. ausser Haus), bleibt die zuletzt geladene Liste stehen.
+         * @return false, wenn sich ein weiterer Versuch lohnt
+         */
+        suspend fun refreshIfChanged(context: Context, appWidgetId: Int): Boolean = safely(appWidgetId) {
+            val shown = WidgetPrefs.shown(context, appWidgetId)
+            val state = WidgetStates.reload(context, appWidgetId) { !it.isTemporaryError && it.hashCode() != shown }
+            if (!state.isTemporaryError && state.hashCode() != shown) draw(context, appWidgetId, state)
+            !state.isTemporaryError
         }
 
-        private suspend fun draw(context: Context, appWidgetId: Int) =
+        private val WidgetState.isTemporaryError get() = this is WidgetState.Error && temporary
+
+        private suspend fun draw(context: Context, appWidgetId: Int, state: WidgetState) {
             ListWidget().update(context, GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId))
+            WidgetPrefs.setShown(context, appWidgetId, state.hashCode())
+        }
 
-        private suspend fun safely(appWidgetId: Int, block: suspend () -> Unit) {
-            try {
+        private suspend fun safely(appWidgetId: Int, block: suspend () -> Boolean): Boolean {
+            return try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("ListWidget", "Widget $appWidgetId konnte nicht aktualisiert werden", e)
+                false
             }
         }
     }
@@ -132,30 +146,15 @@ internal object WidgetStates {
 
     fun flow(appWidgetId: Int): StateFlow<WidgetState?> = entry(appWidgetId).state
 
-    /** Lädt nacheinander, damit eine ältere Antwort nie eine neuere überschreibt. */
-    suspend fun reload(context: Context, appWidgetId: Int) {
-        val entry = entry(appWidgetId)
-        entry.mutex.withLock { entry.show(context, appWidgetId, load(context, appWidgetId)) }
-    }
-
     /**
-     * Lädt den Inhalt und meldet, ob er sich seit der letzten Anzeige geändert hat. Ist der Server
-     * nicht erreichbar (z. B. ausser Haus), bleibt die zuletzt geladene Liste stehen.
+     * Lädt den Inhalt und übernimmt ihn, falls [accept] zustimmt.
+     * Läuft nacheinander, damit eine ältere Antwort nie eine neuere überschreibt.
      */
-    suspend fun poll(context: Context, appWidgetId: Int): Boolean {
+    suspend fun reload(context: Context, appWidgetId: Int, accept: (WidgetState) -> Boolean = { true }): WidgetState {
         val entry = entry(appWidgetId)
         return entry.mutex.withLock {
-            val new = load(context, appWidgetId)
-            if (new is WidgetState.Error && new.temporary) return@withLock false
-            if (new.hashCode() == WidgetPrefs.shown(context, appWidgetId)) return@withLock false
-            entry.show(context, appWidgetId, new)
-            true
+            load(context, appWidgetId).also { if (accept(it)) entry.state.value = it }
         }
-    }
-
-    private fun Entry.show(context: Context, appWidgetId: Int, new: WidgetState) {
-        state.value = new
-        WidgetPrefs.setShown(context, appWidgetId, new.hashCode())
     }
 
     fun remove(appWidgetId: Int) {
@@ -351,6 +350,7 @@ class ListWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         WidgetPollWorker.stop(context)
+        WidgetRefreshWorker.enqueue(context) // meldet das Handy auch von den Push-Signalen ab
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

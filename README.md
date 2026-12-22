@@ -49,6 +49,8 @@ Alle Werte der `docker-compose.yml` lassen sich über Umgebungsvariablen setzen:
 | `RATE_LIMIT_PER_MINUTE` | `600` | Erlaubte API-Anfragen pro IP und Minute |
 | `APP_UPDATE_REPO` | `eaglechlapf/einkaufszettel` | GitHub-Repo mit den App-Releases. Leer = kein Update-Hinweis in der App |
 | `APP_UPDATE_TOKEN` | leer | Nur bei privatem Repo: Fine-grained Token, nur dieses Repo, Berechtigung *Contents: Read-only*. Bleibt auf dem Server |
+| `FCM_GOOGLE_SERVICES` | leer | Push für das Android-Widget: Inhalt der `google-services.json` ([Anleitung](#push-für-das-widget-optional)) |
+| `FCM_SERVICE_ACCOUNT` | leer | Push für das Android-Widget: Inhalt des Dienstkonto-Schlüssels. **Geheim** |
 | `MEM_LIMIT` | `256m` | Speicherlimit des Containers |
 
 Beispiel: Container ins bestehende Netz `nginx-net` hängen (der Port bleibt nur lokal gebunden):
@@ -142,7 +144,19 @@ Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen
 
 ### Home-Screen-Widget
 
-Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App sofort. Änderungen von anderen oder von der Website erscheinen auch bei geschlossener App nach etwa 5 Minuten. Liegt das Handy länger unbenutzt da, kann Android das bis zur nächsten Benutzung aufschieben. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
+Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App sofort. Änderungen von anderen oder von der Website erscheinen auch bei geschlossener App nach etwa 5 Minuten, mit eingerichtetem Push meist innerhalb von Sekunden. Liegt das Handy länger unbenutzt da, kann Android das bis zur nächsten Benutzung aufschieben. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
+
+### Push für das Widget (optional)
+
+Mit einem eigenen, kostenlosen Firebase-Projekt meldet der Server Änderungen sofort an die Handys. Google bekommt dabei nur das Signal «etwas hat sich geändert» und eine Geräte-ID, nie Listen oder Artikel. Die lädt das Widget direkt von deinem Server. Handys ohne Widget melden sich nicht bei Google an.
+
+1. In der [Firebase-Konsole](https://console.firebase.google.com/) ein Projekt anlegen (Google Analytics wird nicht gebraucht).
+2. Eine Android-App mit dem Paketnamen `de.einkaufszettel.app` hinzufügen und `google-services.json` herunterladen.
+3. *Projekteinstellungen → Dienstkonten → Neuen privaten Schlüssel generieren*: lädt den Dienstkonto-Schlüssel herunter. Er ist geheim und gehört nie in ein Git-Repo.
+4. In Portainer beim Stack `FCM_GOOGLE_SERVICES` auf den Inhalt der ersten und `FCM_SERVICE_ACCOUNT` auf den Inhalt der zweiten Datei setzen und den Stack neu starten. Macht das Einfügen Probleme, geht auch der Inhalt als Base64.
+5. Im Container-Log steht danach «Push ist eingerichtet». Die App einmal öffnen, damit sich das Handy anmeldet.
+
+Der Server muss `oauth2.googleapis.com` und `fcm.googleapis.com` erreichen, das Handy braucht die Google-Play-Dienste. Ohne Push bleibt die Abfrage alle 5 Minuten.
 
 ### App-Updates
 
@@ -198,6 +212,7 @@ Alle Endpunkte unter `/api`, Anmeldung mit `Authorization: Bearer <token>`.
 | POST | `/lists/:id/leave`, `/lists/:id/clear-checked` | Verlassen, „Zuletzt gekauft“ leeren |
 | DELETE | `/lists/:id/members/:userId` | Mitglied entfernen |
 | GET/POST/DELETE | `/lists/:id/invitations[/:invId]` | Einladungen der Liste |
+| GET/PUT/DELETE | `/push/config`, `/push/device` | Push-Signale für das Android-Widget |
 | GET | `/invitations` | Eigene offene Einladungen |
 | POST | `/invitations/:id/accept`, `/invitations/:id/decline` | Einladung beantworten |
 | POST | `/lists/:id/items` | Artikel hinzufügen (vorhandener Artikel wird reaktiviert) |

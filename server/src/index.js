@@ -3,6 +3,7 @@ import { openDatabase, setSetting } from './db.js';
 import { hashPassword, pruneSessions } from './auth.js';
 import { createApp } from './app.js';
 import { Realtime } from './realtime.js';
+import { createPush } from './push.js';
 
 const PORT = Number(process.env.PORT || 28100);
 const DB_PATH = process.env.DB_PATH || './data/einkaufszettel.db';
@@ -41,8 +42,9 @@ if (process.env.INSTANCE_NAME) setSetting(db, 'instance_name', process.env.INSTA
 pruneSessions(db);
 setInterval(() => pruneSessions(db), 6 * 60 * 60 * 1000).unref();
 
-const realtime = new Realtime(db);
-const app = createApp({ db, realtime });
+const push = createPush({ db });
+const realtime = new Realtime(db, push);
+const app = createApp({ db, realtime, push });
 const server = http.createServer({ requestTimeout: 30_000, headersTimeout: 15_000 }, app);
 server.keepAliveTimeout = 65_000;
 realtime.attach(server);

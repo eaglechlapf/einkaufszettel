@@ -8,11 +8,13 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import de.einkaufszettel.app.push.PushSetup
 import java.util.concurrent.TimeUnit
 
 /**
  * Fragt den Server auch bei geschlossener App regelmässig ab, damit Änderungen von anderen
- * oder von der Website bald im Widget stehen. Periodische Aufträge erlaubt Android nur alle
+ * oder von der Website bald im Widget stehen. Das ist die Absicherung, falls kein Push-Signal
+ * kommt (nicht eingerichtet, von Google verzögert oder ein Handy ohne Google-Dienste). Periodische Aufträge erlaubt Android nur alle
  * 15 Minuten, darum plant jeder Durchlauf den nächsten. Ist das Handy im Ruhezustand, holt
  * Android den Durchlauf nach, sobald es wieder benutzt wird.
  */
@@ -23,6 +25,7 @@ class WidgetPollWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (ids.isEmpty()) return Result.success()
         try {
             ids.forEach { ListWidget.refreshIfChanged(applicationContext, it) }
+            PushSetup.sync(applicationContext)
         } finally {
             // Bei Abbruch (z. B. Netz weg) startet WorkManager diesen Durchlauf selbst neu
             if (!isStopped) enqueue(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
