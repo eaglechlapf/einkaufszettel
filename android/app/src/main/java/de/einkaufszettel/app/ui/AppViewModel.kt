@@ -14,9 +14,11 @@ import de.einkaufszettel.app.data.AppJson
 import de.einkaufszettel.app.data.Invitation
 import de.einkaufszettel.app.data.Item
 import de.einkaufszettel.app.data.LiveUpdates
+import de.einkaufszettel.app.data.LogoutWorker
 import de.einkaufszettel.app.data.PendingInvitation
 import de.einkaufszettel.app.data.ShoppingList
 import de.einkaufszettel.app.data.User
+import de.einkaufszettel.app.data.isUpdateOfThisApp
 import de.einkaufszettel.app.data.normalizeServerUrl
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -176,6 +178,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val file = File(File(app.cacheDir, "updates"), "einkaufszettel.apk")
                 api.downloadApk(file) { p -> _update.update { it.copy(progress = p) } }
+                if (!isUpdateOfThisApp(app, file)) {
+                    file.delete()
+                    _messages.tryEmit("Die geladene Datei ist kein echtes Update dieser App und wurde gelöscht")
+                    return@launch
+                }
                 val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 val intent = Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
@@ -354,7 +361,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         viewModelScope.launch {
-            runCatching { api.logout() }
+            val url = api.baseUrl
+            val token = api.token
+            try {
+                api.logout()
+            } catch (e: ApiException) {
+                // Ohne Verbindung bliebe die Sitzung auf dem Server gültig. 401: dort ist sie schon beendet.
+                if (token != null && e.status != 401) {
+                    LogoutWorker.enqueue(getApplication(), url, token)
+                    _messages.tryEmit("Server nicht erreichbar, die Abmeldung dort wird nachgeholt")
+                }
+            }
             live.stop()
             api.token = null
             store.clearToken()

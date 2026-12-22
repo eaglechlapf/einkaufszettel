@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import de.einkaufszettel.app.data.ApiClient
 import de.einkaufszettel.app.data.ApiException
+import de.einkaufszettel.app.data.SessionStore
 import java.util.concurrent.TimeUnit
 
 /**
@@ -31,7 +32,10 @@ class CheckItemWorker(context: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         val itemId = inputData.getLong(KEY_ITEM_ID, -1)
         if (itemId < 0) return Result.failure()
-        return when (send(applicationContext, itemId, widgetApi(applicationContext))) {
+        // Artikelnummern gelten nur auf dem Server und für das Konto, bei dem der Artikel angetippt wurde
+        val session = SessionStore(applicationContext).load()
+        val api = session.api().takeIf { session.account != null && session.account == inputData.getString(KEY_ACCOUNT) }
+        return when (send(applicationContext, itemId, api)) {
             Outcome.DONE -> {
                 finish(applicationContext, itemId, done = true)
                 Result.success()
@@ -51,9 +55,10 @@ class CheckItemWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     companion object {
         private const val KEY_ITEM_ID = "itemId"
+        private const val KEY_ACCOUNT = "account"
         private const val MAX_ATTEMPTS = 6
 
-        /** Meldet dem Server, dass der Artikel erledigt ist. [api] ist null, wenn niemand angemeldet ist. */
+        /** Meldet dem Server, dass der Artikel erledigt ist. [api] ist null, wenn das passende Konto nicht (mehr) angemeldet ist. */
         suspend fun send(context: Context, itemId: Long, api: ApiClient?): Outcome {
             if (api == null) return Outcome.REFUSED
             return try {
@@ -80,9 +85,10 @@ class CheckItemWorker(context: Context, params: WorkerParameters) : CoroutineWor
             }
         }
 
-        fun enqueue(context: Context, itemId: Long) {
+        /** @param account Server und Konto, zu denen der Artikel gehört, siehe [de.einkaufszettel.app.data.StoredSession.account] */
+        fun enqueue(context: Context, itemId: Long, account: String?) {
             val request = OneTimeWorkRequestBuilder<CheckItemWorker>()
-                .setInputData(workDataOf(KEY_ITEM_ID to itemId))
+                .setInputData(workDataOf(KEY_ITEM_ID to itemId, KEY_ACCOUNT to account))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
                 .apply {
@@ -93,7 +99,7 @@ class CheckItemWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
                 .build()
             // Ein zweites Antippen desselben Artikels löst keinen zweiten Auftrag aus
-            WorkManager.getInstance(context).enqueueUniqueWork("widget-check-$itemId", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("widget-check-${account.hashCode()}-$itemId", ExistingWorkPolicy.KEEP, request)
         }
     }
 }

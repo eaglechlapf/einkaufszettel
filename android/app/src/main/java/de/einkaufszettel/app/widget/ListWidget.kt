@@ -49,6 +49,7 @@ import de.einkaufszettel.app.data.ApiClient
 import de.einkaufszettel.app.data.ApiException
 import de.einkaufszettel.app.data.Item
 import de.einkaufszettel.app.data.SessionStore
+import de.einkaufszettel.app.data.StoredSession
 import de.einkaufszettel.app.data.sharedHttpClient
 import android.appwidget.AppWidgetManager
 import android.os.Build
@@ -292,12 +293,16 @@ internal fun WidgetTheme(content: @Composable () -> Unit) {
 
 /** API-Client mit der gespeicherten Anmeldung der App, oder null wenn abgemeldet. */
 internal suspend fun widgetApi(context: Context, http: OkHttpClient = sharedHttpClient): ApiClient? {
-    val s = SessionStore(context.applicationContext).load()
-    if (s.token == null || s.serverUrl.isBlank()) return null
+    return SessionStore(context.applicationContext).load().api(http)
+}
+
+internal fun StoredSession.api(http: OkHttpClient = sharedHttpClient): ApiClient? {
+    if (token == null || serverUrl.isBlank()) return null
     // eigener ApiClient (Adresse und Token aus dem Speicher), aber die gemeinsame Verbindung der App
+    val session = this
     return ApiClient(http).apply {
-        baseUrl = s.serverUrl
-        token = s.token
+        baseUrl = session.serverUrl
+        token = session.token
     }
 }
 
@@ -441,10 +446,11 @@ class CheckItemAction : ActionCallback {
         WidgetStates.hideChecked(itemId)
         ListWidget.redrawAll(context)
         // Kurze Frist: Diese Aktion läuft in einem Broadcast, der nicht lange dauern darf
-        when (CheckItemWorker.send(context, itemId, widgetApi(context, quickHttpClient))) {
+        val session = SessionStore(context.applicationContext).load()
+        when (CheckItemWorker.send(context, itemId, session.api(quickHttpClient))) {
             CheckItemWorker.Outcome.DONE -> CheckItemWorker.finish(context, itemId, done = true)
             CheckItemWorker.Outcome.REFUSED -> CheckItemWorker.finish(context, itemId, done = false)
-            CheckItemWorker.Outcome.TRY_LATER -> CheckItemWorker.enqueue(context, itemId)
+            CheckItemWorker.Outcome.TRY_LATER -> CheckItemWorker.enqueue(context, itemId, session.account)
         }
     }
 }

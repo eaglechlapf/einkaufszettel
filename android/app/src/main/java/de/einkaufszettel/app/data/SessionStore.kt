@@ -10,7 +10,15 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "session")
 
-data class StoredSession(val serverUrl: String, val token: String?, val userJson: String?)
+data class StoredSession(val serverUrl: String, val token: String?, val userJson: String?) {
+    /** Kennung von Server und Konto, null wenn abgemeldet. Artikelnummern gelten nur zusammen mit ihr. */
+    val account: String?
+        get() {
+            if (token == null || serverUrl.isBlank()) return null
+            val user = userJson?.let { runCatching { AppJson.decodeFromString(User.serializer(), it) }.getOrNull() }
+            return user?.let { "$serverUrl#${it.id}" }
+        }
+}
 
 /** Persists server address, session token and the logged-in user. */
 class SessionStore(private val context: Context) {

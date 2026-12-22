@@ -24,8 +24,9 @@ services:
       # Selbstregistrierung ist standardmässig aus (nur das erste Konto lässt sich immer anlegen).
       # "true"/"false" erzwingt die Einstellung bei jedem Start, leer = im Admin-Bereich umschaltbar
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
-      # Von welchem direkt verbundenen Proxy die echte Client-IP (letzter Eintrag in X-Forwarded-For) übernommen wird
-      TRUST_PROXY: ${TRUST_PROXY:-loopback, uniquelocal}
+      # Von welchem direkt verbundenen Proxy die echte Client-IP (letzter Eintrag in X-Forwarded-For) übernommen wird.
+      # docker = die Netze dieses Containers. Läuft nginx auf einem anderen Gerät: dessen IP eintragen
+      TRUST_PROXY: ${TRUST_PROXY:-loopback, docker}
       # Sitzungen enden nach so vielen Tagen ohne Nutzung bzw. spätestens so viele Tage nach der Anmeldung
       SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-90}
       SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-365}

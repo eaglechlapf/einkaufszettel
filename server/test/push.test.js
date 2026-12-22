@@ -123,3 +123,26 @@ test('stays off without or with unusable settings and never logs the key', () =>
   assert.equal(lines.length, 4);
   assert.doesNotMatch(lines.join(), /geheim/);
 });
+
+test('changes during a running send are collected for the next one', async () => {
+  const own = openDatabase(':memory:');
+  own.exec("INSERT INTO users (username, display_name, password_hash) VALUES ('x', 'x', 'x')");
+  let running = 0;
+  let most = 0;
+  let count = 0;
+  const slow = async (url) => {
+    if (url.includes('oauth2')) return Response.json({ access_token: 'zugang' });
+    most = Math.max(most, ++running);
+    await new Promise((r) => setTimeout(r, 60));
+    running--;
+    count++;
+    return Response.json({});
+  };
+  const push = createPush({ db: own, serviceAccount: JSON.stringify(account), googleServices: JSON.stringify(services), fetchImpl: slow, log: quiet, debounceMs: 5 });
+  own.exec("INSERT INTO sessions (token_hash, user_id) VALUES ('s', 1)");
+  push.register('s', 'fid-x');
+  for (let i = 0; i < 10; i++) { push.notify([1]); await new Promise((r) => setTimeout(r, 15)); }
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(most, 1);
+  assert.ok(count >= 2 && count <= 5, `${count} Sendungen`);
+});
