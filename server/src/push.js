@@ -2,7 +2,7 @@
 // Google bekommt nur das Signal "etwas hat sich geändert", die Inhalte holt die App vom eigenen Server.
 import crypto from 'node:crypto';
 
-const PACKAGE_NAME = 'de.einkaufszettel.app';
+const PACKAGE_NAME = 'net.eaglechlapf.einkaufszettel';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 // Mehrere Änderungen kurz nacheinander ergeben ein einziges Signal

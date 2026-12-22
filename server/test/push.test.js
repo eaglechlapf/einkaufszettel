@@ -14,7 +14,7 @@ const account = {
 };
 const services = {
   project_info: { project_number: '123', project_id: 'mein-projekt' },
-  client: [{ client_info: { mobilesdk_app_id: '1:123:android:abc', android_client_info: { package_name: 'de.einkaufszettel.app' } }, api_key: [{ current_key: 'key' }] }],
+  client: [{ client_info: { mobilesdk_app_id: '1:123:android:abc', android_client_info: { package_name: 'net.eaglechlapf.einkaufszettel' } }, api_key: [{ current_key: 'key' }] }],
 };
 const quiet = { log() {}, warn() {}, error() {} };
 

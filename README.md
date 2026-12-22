@@ -151,7 +151,7 @@ Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Eink
 Mit einem eigenen, kostenlosen Firebase-Projekt meldet der Server Änderungen sofort an die Handys. Google bekommt dabei nur das Signal «etwas hat sich geändert» und eine Geräte-ID, nie Listen oder Artikel. Die lädt das Widget direkt von deinem Server. Handys ohne Widget melden sich nicht bei Google an.
 
 1. In der [Firebase-Konsole](https://console.firebase.google.com/) ein Projekt anlegen (Google Analytics wird nicht gebraucht).
-2. Eine Android-App mit dem Paketnamen `de.einkaufszettel.app` hinzufügen und `google-services.json` herunterladen.
+2. Eine Android-App mit dem Paketnamen `net.eaglechlapf.einkaufszettel` hinzufügen und `google-services.json` herunterladen.
 3. *Projekteinstellungen → Dienstkonten → Neuen privaten Schlüssel generieren*: lädt den Dienstkonto-Schlüssel herunter. Er ist geheim und gehört nie in ein Git-Repo.
 4. In Portainer beim Stack `FCM_GOOGLE_SERVICES` auf den Inhalt der ersten und `FCM_SERVICE_ACCOUNT` auf den Inhalt der zweiten Datei setzen und den Stack neu starten. Macht das Einfügen Probleme, geht auch der Inhalt als Base64.
 5. Im Container-Log steht danach «Push ist eingerichtet». Die App einmal öffnen, damit sich das Handy anmeldet.

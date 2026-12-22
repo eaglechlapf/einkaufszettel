@@ -10,7 +10,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "de.einkaufszettel.app"
+        // Name der App auf dem Gerät und in Firebase. Der Code selbst bleibt im namespace oben.
+        applicationId = "net.eaglechlapf.einkaufszettel"
         minSdk = 26
         targetSdk = 35
         versionCode = 7
