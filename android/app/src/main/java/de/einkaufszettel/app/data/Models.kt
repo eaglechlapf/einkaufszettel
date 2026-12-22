@@ -75,6 +75,16 @@ data class PendingInvitation(
 @Serializable
 data class LiveEvent(val type: String, val listId: Long? = null)
 
+/** Firebase-Zugangsdaten vom eigenen Server, damit nichts davon fest in der App steht. */
+@Serializable
+data class PushConfig(
+    val enabled: Boolean = false,
+    val projectId: String = "",
+    val senderId: String = "",
+    val appId: String = "",
+    val apiKey: String = "",
+)
+
 @Serializable
 data class AppRelease(
     val enabled: Boolean = false,

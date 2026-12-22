@@ -77,6 +77,7 @@ class WidgetConfigActivity : ComponentActivity() {
     private suspend fun pick(list: ShoppingList) {
         WidgetPrefs.setListId(this, appWidgetId, list.id)
         ListWidget.refresh(this, appWidgetId)
+        WidgetRefreshWorker.enqueue(applicationContext) // meldet das Handy für Push-Signale an
         setResult(RESULT_OK, resultIntent())
         finish()
     }

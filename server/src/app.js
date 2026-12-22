@@ -94,7 +94,7 @@ function id(value) {
   return n;
 }
 
-export function createApp({ db, realtime, log = console, updates = createAppUpdates({ log }) }) {
+export function createApp({ db, realtime, log = console, updates = createAppUpdates({ log }), push = null }) {
   const app = express();
   const limiter = new LoginLimiter();
   app.disable('x-powered-by');
@@ -322,6 +322,20 @@ export function createApp({ db, realtime, log = console, updates = createAppUpda
       if (res.headersSent) return res.destroy();
       fail(502, 'App konnte nicht geladen werden');
     }
+  });
+
+  // ---------- Push (weckt das Widget der Android-App) ----------
+  auth.get('/push/config', (_req, res) => res.json(push?.config() ?? { enabled: false }));
+  auth.put('/push/device', (req, res) => {
+    if (!push?.enabled) fail(404, 'Push ist nicht eingerichtet');
+    const fid = str(req.body?.fid, 'Geräte-ID', { max: 200 });
+    if (!/^[\w-]+$/.test(fid)) fail(400, 'Geräte-ID ist ungültig');
+    push.register(hashToken(tokenFromRequest(req)), fid);
+    res.json({ ok: true });
+  });
+  auth.delete('/push/device', (req, res) => {
+    push?.unregister(hashToken(tokenFromRequest(req)));
+    res.json({ ok: true });
   });
 
   auth.patch('/me', async (req, res) => {

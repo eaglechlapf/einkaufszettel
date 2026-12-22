@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
@@ -102,6 +103,8 @@ class ListWidget : GlanceAppWidget() {
                 WidgetTheme {
                     state?.let { WidgetContent(it) }
                 }
+                // Merken, was zu sehen ist: refreshIfChanged vergleicht damit
+                SideEffect { state?.let { WidgetPrefs.setShown(context, appWidgetId, it.hashCode()) } }
             }
         }
     }
@@ -124,6 +127,24 @@ class ListWidget : GlanceAppWidget() {
             }
         }
 
+        /**
+         * Für den Hintergrund: zeichnet nur, wenn sich wirklich etwas geändert hat. Ist der Server
+         * nicht erreichbar (z. B. ausser Haus), bleibt das Widget, wie es ist.
+         * @return false, wenn sich ein weiterer Versuch lohnt
+         */
+        suspend fun refreshIfChanged(context: Context, appWidgetId: Int): Boolean {
+            try {
+                val state = WidgetStates.reloadQuietly(context, appWidgetId) ?: return false
+                if (state.hashCode() != WidgetPrefs.shown(context, appWidgetId)) draw(context, appWidgetId)
+                return true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ListWidget", "Widget $appWidgetId konnte nicht aktualisiert werden", e)
+                return false
+            }
+        }
+
         /** Alle Widgets mit dem vorhandenen Stand neu zeichnen, ohne den Server zu fragen. */
         suspend fun redrawAll(context: Context) {
             widgetIds(context).forEach { appWidgetId ->
@@ -137,7 +158,7 @@ class ListWidget : GlanceAppWidget() {
             }
         }
 
-        private fun widgetIds(context: Context): IntArray = AppWidgetManager.getInstance(context)
+        fun widgetIds(context: Context): IntArray = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, ListWidgetReceiver::class.java))
 
         private suspend fun draw(context: Context, appWidgetId: Int) {
@@ -171,6 +192,17 @@ internal object WidgetStates {
             val loaded = loadWithRetry(context, appWidgetId)
             entry.loadedAt = SystemClock.elapsedRealtime()
             entry.state.value = withoutItems(keepListOnFailure(entry.state.value, loaded), pendingChecked)
+        }
+    }
+
+    /** Lädt einmal und ändert nichts, wenn der Server gerade nicht erreichbar ist (dann null). */
+    suspend fun reloadQuietly(context: Context, appWidgetId: Int): WidgetState? {
+        val entry = entry(appWidgetId)
+        return entry.mutex.withLock {
+            val loaded = load(context, appWidgetId)
+            if (loaded is WidgetState.Error && loaded.temporary) return@withLock null
+            entry.loadedAt = SystemClock.elapsedRealtime()
+            withoutItems(loaded, pendingChecked).also { entry.state.value = it }
         }
     }
 
@@ -430,6 +462,17 @@ class RefreshAction : ActionCallback {
 
 class ListWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ListWidget()
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        WidgetPollWorker.start(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetPollWorker.stop(context)
+        WidgetRefreshWorker.enqueue(context) // meldet das Handy auch von den Push-Signalen ab
+    }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)

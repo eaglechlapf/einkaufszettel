@@ -15,8 +15,10 @@ function reject(socket, status) {
  * The server only sends small "something changed" events; clients refetch.
  */
 export class Realtime {
-  constructor(db) {
+  /** @param push optional: also wakes the phones of these users, see push.js */
+  constructor(db, push = null) {
     this.db = db;
+    this.push = push;
     this.sockets = new Map(); // userId -> Set<WebSocket>
     this.total = 0;
     this.wss = new WebSocketServer({
@@ -101,11 +103,13 @@ export class Realtime {
   listChanged(listId, extraUserIds = []) {
     const ids = new Set([...this.memberIds(listId), ...extraUserIds]);
     for (const id of ids) this.sendToUser(id, { type: 'list', listId });
+    this.push?.notify(ids);
   }
 
   /** The set of lists a user sees changed (joined, left, deleted, invitations). */
   userChanged(userId) {
     this.sendToUser(userId, { type: 'lists' });
+    this.push?.notify([userId]);
   }
 
   /** Close all live connections of a user; `exceptSession` (token hash) keeps the caller's own session connected. */

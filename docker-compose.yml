@@ -32,6 +32,9 @@ services:
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
       APP_UPDATE_REPO: ${APP_UPDATE_REPO:-eaglechlapf/einkaufszettel}
       APP_UPDATE_TOKEN: ${APP_UPDATE_TOKEN:-}
+      # Push für das Android-Widget (Firebase), beide leer = aus
+      FCM_GOOGLE_SERVICES: ${FCM_GOOGLE_SERVICES:-}
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
 
     # ---------- Härtung ----------
     user: "1000:1000"                # kein root im Container

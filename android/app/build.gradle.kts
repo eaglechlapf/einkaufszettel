@@ -12,11 +12,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "de.einkaufszettel.app"
+        // Name der App auf dem Gerät und in Firebase. Der Code selbst bleibt im namespace oben.
+        applicationId = "net.eaglechlapf.einkaufszettel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.2.2"
+        versionCode = 7
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -69,6 +70,8 @@ dependencies {
     // Konstruktoren nicht, die per Reflection aufgerufen werden: mit AGP 9 stürzt die App
     // dann beim Start ab. Neuere Versionen bringen korrekte Regeln mit.
     implementation("androidx.work:work-runtime:2.12.0")
+    // Nur der Empfang von Push-Signalen, ohne Analytics. Zugangsdaten kommen vom Server (PushSetup).
+    implementation("com.google.firebase:firebase-messaging:25.1.3")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
