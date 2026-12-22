@@ -25,14 +25,21 @@ val AppJson = Json {
     encodeDefaults = true
 }
 
-/** Thin REST client for the Einkaufszettel server. */
-class ApiClient(
-    val http: OkHttpClient = OkHttpClient.Builder()
+/**
+ * One HTTP client for the whole process. App and widget share its connection pool, so a widget
+ * refresh reuses the open connection instead of building a new one (with a new TLS handshake)
+ * for every load.
+ */
+val sharedHttpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS)
-        .build(),
-) {
+        .build()
+}
+
+/** Thin REST client for the Einkaufszettel server. */
+class ApiClient(val http: OkHttpClient = sharedHttpClient) {
     @Volatile var baseUrl: String = ""
     @Volatile var token: String? = null
 

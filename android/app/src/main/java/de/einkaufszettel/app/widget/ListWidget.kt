@@ -55,6 +55,7 @@ import androidx.glance.material3.ColorProviders
 import de.einkaufszettel.app.ui.theme.DarkColors
 import de.einkaufszettel.app.ui.theme.LightColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -65,8 +66,16 @@ import java.util.concurrent.ConcurrentHashMap
 internal sealed interface WidgetState {
     data object NotConfigured : WidgetState
     data object LoggedOut : WidgetState
-    data class Error(val listId: Long, val message: String) : WidgetState
-    data class Loaded(val listId: Long, val name: String, val open: List<Item>, val done: Int) : WidgetState
+    /** [temporary]: der Server war gerade nicht erreichbar, ein späterer Versuch kann klappen. */
+    data class Error(val listId: Long, val message: String, val temporary: Boolean = false) : WidgetState
+    /** [problem]: Grund, warum die Liste zuletzt nicht aktualisiert werden konnte. */
+    data class Loaded(
+        val listId: Long,
+        val name: String,
+        val open: List<Item>,
+        val done: Int,
+        val problem: String? = null,
+    ) : WidgetState
 }
 
 class ListWidget : GlanceAppWidget() {
@@ -122,8 +131,29 @@ internal object WidgetStates {
     /** Lädt nacheinander, damit eine ältere Antwort nie eine neuere überschreibt. */
     suspend fun reload(context: Context, appWidgetId: Int) {
         val entry = entry(appWidgetId)
-        entry.mutex.withLock { entry.state.value = load(context, appWidgetId) }
+        entry.mutex.withLock { entry.state.value = keepListOnFailure(entry.state.value, loadWithRetry(context, appWidgetId)) }
     }
+
+    /** Ein einzelner Fehlversuch (Funkloch, Server startet gerade neu) soll nicht gleich als Fehler erscheinen. */
+    private suspend fun loadWithRetry(context: Context, appWidgetId: Int): WidgetState {
+        val first = load(context, appWidgetId)
+        if (first !is WidgetState.Error || !first.temporary) return first
+        delay(RETRY_DELAY_MS)
+        return load(context, appWidgetId)
+    }
+
+    /**
+     * Ist der Server gerade nicht erreichbar, bleibt die zuletzt geladene Liste stehen und
+     * bekommt nur einen Hinweis. Die Fehlermeldung allein erscheint erst, wenn es nichts zu zeigen gibt.
+     */
+    internal fun keepListOnFailure(old: WidgetState?, new: WidgetState): WidgetState =
+        if (new is WidgetState.Error && new.temporary && old is WidgetState.Loaded && old.listId == new.listId) {
+            old.copy(problem = new.message)
+        } else {
+            new
+        }
+
+    private const val RETRY_DELAY_MS = 2_000L
 
     fun remove(appWidgetId: Int) {
         entries.remove(appWidgetId)
@@ -144,7 +174,9 @@ internal object WidgetStates {
             when (e.status) {
                 401 -> WidgetState.LoggedOut
                 403, 404 -> WidgetState.Error(listId, "Liste nicht mehr verfügbar")
-                else -> WidgetState.Error(listId, "Server nicht erreichbar")
+                // der genaue Grund hilft beim Eingrenzen (kein Netz, Zeitüberschreitung, Fehler vom Server)
+                0 -> WidgetState.Error(listId, e.message ?: "Server nicht erreichbar", temporary = true)
+                else -> WidgetState.Error(listId, "Server meldet Fehler ${e.status}", temporary = true)
             }
         }
     }
@@ -163,6 +195,7 @@ internal fun WidgetTheme(content: @Composable () -> Unit) {
 internal suspend fun widgetApi(context: Context): ApiClient? {
     val s = SessionStore(context.applicationContext).load()
     if (s.token == null || s.serverUrl.isBlank()) return null
+    // eigener ApiClient (Adresse und Token aus dem Speicher), aber die gemeinsame Verbindung der App
     return ApiClient().apply {
         baseUrl = s.serverUrl
         token = s.token
@@ -194,6 +227,14 @@ internal fun WidgetContent(state: WidgetState) {
             }
             is WidgetState.Loaded -> {
                 Header(state.listId, state.name, state.open.size)
+                if (state.problem != null) {
+                    Text(
+                        text = "Nicht aktualisiert: ${state.problem}",
+                        maxLines = 2,
+                        style = TextStyle(color = GlanceTheme.colors.error, fontSize = 11.sp),
+                        modifier = GlanceModifier.padding(top = 2.dp),
+                    )
+                }
                 Spacer(GlanceModifier.height(8.dp))
                 if (state.open.isEmpty()) {
                     Message(if (state.done > 0) "Alles erledigt!" else "Die Liste ist leer.", openAppIntent(context, state.listId))
