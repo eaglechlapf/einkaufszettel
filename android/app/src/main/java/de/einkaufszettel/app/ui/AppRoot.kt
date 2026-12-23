@@ -60,6 +60,7 @@ fun AppRoot(vm: AppViewModel) {
                     }
                 }
             }
+            LocalNetworkPrompt(vm)
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }

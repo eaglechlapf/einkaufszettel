@@ -15,9 +15,9 @@ android {
         // Name der App auf dem Gerät und in Firebase. Der Code selbst bleibt im namespace oben.
         applicationId = "net.eaglechlapf.einkaufszettel"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 8
-        versionName = "1.3.1"
+        targetSdk = 37
+        versionCode = 9
+        versionName = "1.4.0"
     }
 
     signingConfigs {

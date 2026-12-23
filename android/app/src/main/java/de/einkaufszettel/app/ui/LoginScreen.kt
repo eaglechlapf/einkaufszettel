@@ -48,6 +48,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.einkaufszettel.app.data.ApiException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,25 +64,35 @@ fun LoginScreen(vm: AppViewModel, savedServer: String) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var serverInfo by remember { mutableStateOf<String?>(null) }
+    var localNetworkBlocked by remember { mutableStateOf(false) }
+    val askingLocalNetwork by vm.askLocalNetwork.collectAsStateWithLifecycle()
     var registrationOpen by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
     // Check the server while typing (debounced) to show its name and whether sign-up is allowed
-    LaunchedEffect(server) {
+    LaunchedEffect(server, askingLocalNetwork) {
         serverInfo = null
+        localNetworkBlocked = false
         if (server.length < 4) return@LaunchedEffect
         delay(600)
         vm.checkServer(server)
             .onSuccess { (name, open) -> serverInfo = "✓ Verbunden mit „$name“"; registrationOpen = open; if (!open) register = false }
-            .onFailure { serverInfo = null }
+            .onFailure { serverInfo = null; localNetworkBlocked = it is ApiException && it.localNetworkBlocked }
     }
+
+    // Statt der Fehlermeldung kommt die Frage nach der Erlaubnis, danach zählt der alte Fehler nicht mehr
+    LaunchedEffect(askingLocalNetwork) { error = null }
 
     // http:// is fine inside the home network, but everything travels unencrypted: say so
     val insecure = server.trim().startsWith("http://", ignoreCase = true)
-    val serverHint: (@Composable () -> Unit)? = if (serverInfo != null || insecure) {
+    val serverHint: (@Composable () -> Unit)? = if (serverInfo != null || insecure || localNetworkBlocked) {
         {
             Column {
                 serverInfo?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                if (localNetworkBlocked) {
+                    Text("Dieser Server steht im Heimnetz. Android verlangt dafür deine Erlaubnis.")
+                    TextButton(onClick = { vm.requestLocalNetwork() }) { Text("Erlauben") }
+                }
                 if (insecure) {
                     Text(
                         "Unverschlüsselte Verbindung (http): Passwort und Listen sind im Netz mitlesbar. Nur im eigenen Heimnetz verwenden.",

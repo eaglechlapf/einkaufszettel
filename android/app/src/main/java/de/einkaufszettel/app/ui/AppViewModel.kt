@@ -14,6 +14,7 @@ import de.einkaufszettel.app.data.AppJson
 import de.einkaufszettel.app.data.Invitation
 import de.einkaufszettel.app.data.Item
 import de.einkaufszettel.app.data.LiveUpdates
+import de.einkaufszettel.app.data.LocalNetworkPermission
 import de.einkaufszettel.app.data.LogoutWorker
 import de.einkaufszettel.app.data.PendingInvitation
 import de.einkaufszettel.app.data.ShoppingList
@@ -222,10 +223,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- Erlaubnis für das Heimnetz (ab Android 17) ----------
+    private val _askLocalNetwork = MutableStateFlow(false)
+    /** true: Der Server steht im Heimnetz und die Erlaubnis dafür fehlt, die App soll danach fragen. */
+    val askLocalNetwork: StateFlow<Boolean> = _askLocalNetwork.asStateFlow()
+    private var localNetworkDeclined = false
+
+    /** @return true, wenn die App jetzt nach der Erlaubnis fragt und der Fehler nicht zusätzlich gemeldet werden muss */
+    private fun askForLocalNetwork(e: ApiException): Boolean {
+        if (!e.localNetworkBlocked || localNetworkDeclined) return false
+        _askLocalNetwork.value = true
+        return true
+    }
+
+    /** Vor dem Anmelden bewusst angestossen, darum auch nach einem früheren «Nicht jetzt» wieder fragen. */
+    fun requestLocalNetwork() {
+        localNetworkDeclined = false
+        _askLocalNetwork.value = true
+    }
+
+    /** Erst beim nächsten Öffnen der App wieder fragen. */
+    fun declineLocalNetwork() {
+        localNetworkDeclined = true
+        _askLocalNetwork.value = false
+    }
+
+    fun onLocalNetworkAllowed() {
+        _askLocalNetwork.value = false
+        if (_auth.value is AuthState.LoggedIn) {
+            // sofort neu verbinden statt den nächsten Versuch abzuwarten
+            live.stop()
+            if (foreground) live.start()
+            refreshAll()
+            touchWidgets()
+            checkForUpdate()
+        }
+    }
+
     // ---------- lifecycle ----------
     private var foreground = false
     fun onForeground() {
         foreground = true
+        localNetworkDeclined = false
+        // Die Erlaubnis kann inzwischen in den Einstellungen erteilt worden sein
+        if (_askLocalNetwork.value && !LocalNetworkPermission.isMissing(getApplication())) _askLocalNetwork.value = false
         if (_auth.value is AuthState.LoggedIn) {
             live.start()
             refreshAll()
@@ -270,7 +311,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         try {
             block()
         } catch (e: ApiException) {
-            if (e.status == 401 && api.token != null) sessionExpired() else _messages.tryEmit(e.message ?: "Fehler")
+            if (e.status == 401 && api.token != null) sessionExpired()
+            else if (!askForLocalNetwork(e)) _messages.tryEmit(e.message ?: "Fehler")
         }
     }
 
@@ -341,6 +383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _auth.value = AuthState.LoggedIn(res.user)
                 onLoggedIn()
             } catch (e: ApiException) {
+                if (e.localNetworkBlocked) requestLocalNetwork()
                 onError(e.message ?: "Fehler")
             }
         }
