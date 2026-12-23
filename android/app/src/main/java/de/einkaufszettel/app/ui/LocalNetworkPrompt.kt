@@ -1,9 +1,11 @@
 package de.einkaufszettel.app.ui
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +55,11 @@ fun LocalNetworkPrompt(vm: AppViewModel) {
     )
 }
 
-private fun Activity.openAppSettings() = startActivity(
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
-)
+private fun Activity.openAppSettings() {
+    try {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    } catch (e: ActivityNotFoundException) {
+        // Gerät ohne diese Seite: Der Text im Dialog nennt den Weg, die App soll deshalb nicht abstürzen
+        Log.w("LocalNetworkPrompt", "Einstellungen der App lassen sich nicht öffnen", e)
+    }
+}
