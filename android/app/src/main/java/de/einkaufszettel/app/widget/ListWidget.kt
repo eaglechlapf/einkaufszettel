@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
@@ -77,13 +78,18 @@ internal sealed interface WidgetState {
     data object LoggedOut : WidgetState
     /** [temporary]: der Server war gerade nicht erreichbar, ein späterer Versuch kann klappen. */
     data class Error(val listId: Long, val message: String, val temporary: Boolean = false) : WidgetState
-    /** [problem]: Grund, warum die Liste zuletzt nicht aktualisiert werden konnte. */
+    /**
+     * [problem]: Grund, warum die Liste zuletzt nicht aktualisiert werden konnte.
+     * [account]: Server und Konto, zu denen die Liste gehört, siehe [StoredSession.account].
+     */
+    @Serializable
     data class Loaded(
         val listId: Long,
         val name: String,
         val open: List<Item>,
         val done: Int,
         val problem: String? = null,
+        val account: String? = null,
     ) : WidgetState
 }
 
@@ -91,12 +97,23 @@ class ListWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        // Nur wenn es noch nichts zu zeigen gibt (neuer Prozess), wird vor dem Zeichnen geladen
-        if (WidgetStates.flow(appWidgetId).value == null) WidgetStates.reload(context, appWidgetId)
+        // Neuer Prozess (z. B. nach dem Einschalten): mit der zuletzt gespeicherten Liste beginnen.
+        // Nur wenn es gar nichts zu zeigen gibt, wird vor dem Zeichnen geladen.
+        WidgetStates.restore(context, appWidgetId)
+        if (WidgetStates.flow(appWidgetId).value == null) {
+            WidgetStates.reload(context, appWidgetId)
+            val state = WidgetStates.flow(appWidgetId).value
+            if (state is WidgetState.Error && state.temporary) WidgetRefreshWorker.enqueueIfIdle(context)
+        }
         coroutineScope {
             // Sonst zuerst zeichnen, was da ist, und daneben nachladen: Das Zeichnen darf nicht am
             // Netz hängen, das Android im Hintergrund sperren kann (strenger seit Android 15).
-            launch { WidgetStates.reloadIfStale(context, appWidgetId) }
+            // Klappt das nicht, bleibt das Widget, wie es ist, und der Auftrag holt es nach, sobald
+            // Netz da ist. Android zeichnet das Widget auch direkt nach dem Einschalten und im
+            // Ruhezustand neu, wenn es noch gar kein Netz gibt: Das ist kein Fehler zum Anzeigen.
+            launch {
+                if (!WidgetStates.reloadIfStale(context, appWidgetId)) WidgetRefreshWorker.enqueueIfIdle(context)
+            }
             provideContent {
                 // Beobachten statt einmal lesen: Glance ruft provideGlance nicht erneut auf,
                 // solange die Sitzung des Widgets noch läuft (rund 45 Sekunden).
@@ -186,13 +203,39 @@ internal object WidgetStates {
 
     fun flow(appWidgetId: Int): StateFlow<WidgetState?> = entry(appWidgetId).state
 
+    /**
+     * Holt nach einem Neustart des Prozesses die zuletzt geladene Liste aus dem Speicher, sofern sie
+     * noch zur gewählten Liste und zum angemeldeten Konto passt.
+     */
+    suspend fun restore(context: Context, appWidgetId: Int) {
+        val state = entry(appWidgetId).state
+        if (state.value != null) return
+        val saved = WidgetPrefs.savedList(context, appWidgetId) ?: return
+        val account = SessionStore(context.applicationContext).load().account
+        if (account == null || saved.account != account || saved.listId != WidgetPrefs.listId(context, appWidgetId)) return
+        // Nur setzen, wenn inzwischen niemand etwas Neueres geladen hat
+        state.compareAndSet(null, withoutItems(saved, pendingChecked))
+    }
+
+    /** Speichert den aktuellen Stand für [restore]. Ein vorübergehender Fehler ändert daran nichts. */
+    private fun save(context: Context, appWidgetId: Int, entry: Entry) = synchronized(entry) {
+        when (val state = entry.state.value) {
+            null -> Unit
+            is WidgetState.Loaded -> WidgetPrefs.saveList(context, appWidgetId, state.copy(problem = null))
+            is WidgetState.Error -> if (!state.temporary) WidgetPrefs.saveList(context, appWidgetId, null)
+            WidgetState.LoggedOut, WidgetState.NotConfigured -> WidgetPrefs.saveList(context, appWidgetId, null)
+        }
+    }
+
     /** Lädt nacheinander, damit eine ältere Antwort nie eine neuere überschreibt. */
     suspend fun reload(context: Context, appWidgetId: Int) {
         val entry = entry(appWidgetId)
+        restore(context, appWidgetId)
         entry.mutex.withLock {
             val loaded = loadWithRetry(context, appWidgetId)
             entry.loadedAt = SystemClock.elapsedRealtime()
             entry.state.value = withoutItems(keepListOnFailure(entry.state.value, loaded), pendingChecked)
+            save(context, appWidgetId, entry)
         }
     }
 
@@ -203,23 +246,35 @@ internal object WidgetStates {
             val loaded = load(context, appWidgetId)
             if (loaded is WidgetState.Error && loaded.temporary) return@withLock null
             entry.loadedAt = SystemClock.elapsedRealtime()
-            withoutItems(loaded, pendingChecked).also { entry.state.value = it }
+            withoutItems(loaded, pendingChecked).also {
+                entry.state.value = it
+                save(context, appWidgetId, entry)
+            }
         }
     }
 
-    /** Lädt nur, wenn der Stand nicht gerade eben geladen wurde (z. B. vom Auslöser des Neuzeichnens). */
-    suspend fun reloadIfStale(context: Context, appWidgetId: Int) {
-        val age = SystemClock.elapsedRealtime() - entry(appWidgetId).loadedAt
-        if (age > FRESH_MS) reload(context, appWidgetId)
+    /**
+     * Lädt nur, wenn der Stand nicht gerade eben geladen wurde (z. B. vom Auslöser des Neuzeichnens).
+     * @return false, wenn der Server nicht erreichbar war
+     */
+    suspend fun reloadIfStale(context: Context, appWidgetId: Int): Boolean {
+        val loadedAt = entry(appWidgetId).loadedAt
+        // Die Uhr beginnt beim Gerätestart: kurz danach wäre «noch nie» (0) sonst scheinbar frisch
+        if (loadedAt != 0L && SystemClock.elapsedRealtime() - loadedAt <= FRESH_MS) return true
+        return reloadQuietly(context, appWidgetId) != null
     }
 
     /**
      * Blendet einen im Widget abgehakten Artikel sofort aus. Er bleibt ausgeblendet, auch wenn
      * zwischendurch neu geladen wird, bis [settleChecked] meldet, dass die Übertragung erledigt ist.
      */
-    fun hideChecked(itemId: Long) {
+    suspend fun hideChecked(context: Context, itemId: Long) {
         pendingChecked.add(itemId)
-        entries.values.forEach { entry -> entry.state.update { it?.let { state -> withoutItems(state, pendingChecked) } } }
+        ListWidget.widgetIds(context).forEach { restore(context, it) }
+        entries.forEach { (appWidgetId, entry) ->
+            entry.state.update { it?.let { state -> withoutItems(state, pendingChecked) } }
+            save(context, appWidgetId, entry)
+        }
     }
 
     /** Die Übertragung ist durch (oder aufgegeben): Ab jetzt gilt wieder, was der Server sagt. */
@@ -261,7 +316,8 @@ internal object WidgetStates {
 
     private suspend fun load(context: Context, appWidgetId: Int): WidgetState {
         val listId = WidgetPrefs.listId(context, appWidgetId) ?: return WidgetState.NotConfigured
-        val api = widgetApi(context) ?: return WidgetState.LoggedOut
+        val session = SessionStore(context.applicationContext).load()
+        val api = session.api() ?: return WidgetState.LoggedOut
         return try {
             val list = api.list(listId)
             WidgetState.Loaded(
@@ -269,6 +325,7 @@ internal object WidgetStates {
                 name = list.name,
                 open = list.items.filter { !it.checked },
                 done = list.items.count { it.checked },
+                account = session.account,
             )
         } catch (e: ApiException) {
             when (e.status) {
@@ -443,7 +500,7 @@ internal val ListIdKey = ActionParameters.Key<Long>("listId")
 class CheckItemAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val itemId = parameters[ItemIdKey] ?: return
-        WidgetStates.hideChecked(itemId)
+        WidgetStates.hideChecked(context, itemId)
         ListWidget.redrawAll(context)
         // Kurze Frist: Diese Aktion läuft in einem Broadcast, der nicht lange dauern darf
         val session = SessionStore(context.applicationContext).load()
