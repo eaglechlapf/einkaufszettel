@@ -91,6 +91,7 @@ class WidgetConfigActivity : ComponentActivity() {
 private sealed interface ConfigState {
     data object Loading : ConfigState
     data object LoggedOut : ConfigState
+    data object NoLocalNetwork : ConfigState
     data class Failed(val message: String) : ConfigState
     data class Lists(val lists: List<ShoppingList>) : ConfigState
 }
@@ -112,7 +113,11 @@ private fun ConfigScreen(onPick: suspend (ShoppingList) -> Unit, onOpenApp: () -
             try {
                 ConfigState.Lists(api.lists())
             } catch (e: ApiException) {
-                if (e.status == 401) ConfigState.LoggedOut else ConfigState.Failed(e.message ?: "Fehler")
+                when {
+                    e.status == 401 -> ConfigState.LoggedOut
+                    e.localNetworkBlocked -> ConfigState.NoLocalNetwork
+                    else -> ConfigState.Failed(e.message ?: "Fehler")
+                }
             }
         }
     }
@@ -122,6 +127,10 @@ private fun ConfigScreen(onPick: suspend (ShoppingList) -> Unit, onOpenApp: () -
             when (val s = state) {
                 ConfigState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 ConfigState.LoggedOut -> Hint("Bitte zuerst in der App anmelden.", "App öffnen", onOpenApp)
+                ConfigState.NoLocalNetwork -> Hint(
+                    "Dein Server steht im Heimnetz. Erlaube der App zuerst den Zugriff darauf und füge das Widget danach hinzu.",
+                    "App öffnen", onOpenApp,
+                )
                 is ConfigState.Failed -> Hint(s.message, "Erneut versuchen") { attempt++ }
                 is ConfigState.Lists -> if (s.lists.isEmpty()) {
                     Hint("Du hast noch keine Liste. Lege zuerst in der App eine an.", "App öffnen", onOpenApp)

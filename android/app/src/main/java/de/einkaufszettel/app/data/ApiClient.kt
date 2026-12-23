@@ -15,9 +15,18 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
-class ApiException(val status: Int, message: String) : Exception(message)
+/** [localNetworkBlocked]: gescheitert, weil Android den Zugriff auf das Heimnetz noch nicht erlaubt. */
+class ApiException(val status: Int, message: String, val localNetworkBlocked: Boolean = false) : Exception(message)
+
+private fun unreachable(e: IOException): ApiException =
+    if (e.isLocalNetworkBlocked()) ApiException(0, "Keine Erlaubnis für den Zugriff auf das Heimnetz", localNetworkBlocked = true)
+    else ApiException(0, "Server nicht erreichbar: ${e.message ?: e.javaClass.simpleName}")
+
+/** Prüft, ob Android die Verbindung zu einer Adresse gerade sperrt. Gesetzt beim Start der App. */
+@Volatile var localNetworkCheck: (InetAddress) -> Boolean = { false }
 
 val AppJson = Json {
     ignoreUnknownKeys = true
@@ -35,6 +44,7 @@ val sharedHttpClient: OkHttpClient by lazy {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .pingInterval(25, TimeUnit.SECONDS)
+        .socketFactory(LocalNetworkSocketFactory { localNetworkCheck(it) })
         .build()
 }
 
@@ -61,7 +71,7 @@ class ApiClient(val http: OkHttpClient = sharedHttpClient) {
             val response = try {
                 http.newCall(request).execute()
             } catch (e: IOException) {
-                throw ApiException(0, "Server nicht erreichbar: ${e.message ?: e.javaClass.simpleName}")
+                throw unreachable(e)
             } catch (e: IllegalArgumentException) {
                 throw ApiException(0, "Ungültige Server-Adresse")
             }
@@ -150,7 +160,7 @@ class ApiClient(val http: OkHttpClient = sharedHttpClient) {
         val response = try {
             client.newCall(request).execute()
         } catch (e: IOException) {
-            throw ApiException(0, "Server nicht erreichbar: ${e.message ?: e.javaClass.simpleName}")
+            throw unreachable(e)
         }
         response.use { res ->
             if (!res.isSuccessful) {

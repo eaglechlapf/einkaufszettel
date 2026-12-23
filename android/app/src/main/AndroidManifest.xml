@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ab Android 17 nötig, wenn der Server im Heimnetz steht. Die App fragt erst danach, wenn es so weit ist. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Um zu erkennen, ob eine Verbindung ins Heimnetz geht -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Firebase bringt das mit, die App zeigt aber keine Benachrichtigungen -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />

@@ -143,6 +143,10 @@ Quellcode in `android/`. Beim ersten Start gibst du die Server-Adresse ein (z. B
 
 Bedienung: Artikel antippen = gekauft, lange drücken = bearbeiten oder löschen, oben rechts über das Personen-Symbol teilen.
 
+### Heimnetz unter Android 17
+
+Ab Android 17 darf eine App nur mit deiner Erlaubnis auf Adressen im Heimnetz zugreifen (z. B. `192.168.1.10`, aber auch ein Servername, der zu Hause auf eine solche Adresse zeigt). Die App erkennt das und fragt dann nach der Berechtigung «Geräte in der Nähe». Ohne sie erreichen App und Widget den Server im Heimnetz nicht. Führt die Adresse immer über das Internet oder über ein VPN, kommt keine Frage. Später ändern: Android-Einstellungen → Apps → Einkaufszettel → Berechtigungen.
+
 ### Home-Screen-Widget
 
 Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App sofort. Änderungen von anderen oder von der Website erscheinen auch bei geschlossener App nach etwa 5 Minuten, mit eingerichtetem Push meist innerhalb von Sekunden. Liegt das Handy länger unbenutzt da, kann Android das bis zur nächsten Benutzung aufschieben. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
