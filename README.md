@@ -149,7 +149,7 @@ Ab Android 17 darf eine App nur mit deiner Erlaubnis auf Adressen im Heimnetz zu
 
 ### Home-Screen-Widget
 
-Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App sofort. Änderungen von anderen oder von der Website erscheinen auch bei geschlossener App nach etwa 5 Minuten, mit eingerichtetem Push meist innerhalb von Sekunden. Liegt das Handy länger unbenutzt da, kann Android das bis zur nächsten Benutzung aufschieben. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
+Lange auf den Startbildschirm tippen → **Widgets** → **Einkaufszettel / Einkaufsliste** und das Widget platzieren. Danach die Liste auswählen. Das Widget zeigt die offenen Artikel mit Bild. Antippen hakt einen Artikel ab, der Titel öffnet die Liste in der App, ↻ lädt neu. Es aktualisiert sich nach Änderungen in der App sofort. Änderungen von anderen oder von der Website erscheinen auch bei geschlossener App nach etwa 5 Minuten, mit eingerichtetem Push meist innerhalb von Sekunden. Liegt das Handy länger unbenutzt da, kann Android das bis zur nächsten Benutzung aufschieben. Ohne Netz, z. B. direkt nach dem Einschalten, zeigt es die zuletzt geladene Liste und lädt nach, sobald das Netz da ist. Andere Liste wählen: Widget gedrückt halten → Einstellungen.
 
 ### Push für das Widget (optional)
 

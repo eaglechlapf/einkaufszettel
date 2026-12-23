@@ -15,9 +15,10 @@ import de.einkaufszettel.app.push.PushSetup
 import java.util.concurrent.TimeUnit
 
 /**
- * Lädt die Widgets sofort neu, wenn die App nicht (mehr) sichtbar ist: nach einem Push-Signal und
- * beim Verlassen der App. Android kann Apps im Hintergrund das Netz sperren, für einen solchen
- * Auftrag mit Netz-Bedingung gibt es den Zugang frei.
+ * Lädt die Widgets sofort neu, wenn die App nicht (mehr) sichtbar ist: nach einem Push-Signal, beim
+ * Verlassen der App und wenn das Widget beim Neuzeichnen kein Netz hatte (z. B. nach dem Einschalten).
+ * Android kann Apps im Hintergrund das Netz sperren, für einen solchen Auftrag mit Netz-Bedingung
+ * gibt es den Zugang frei.
  */
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -33,7 +34,13 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
         private const val NAME = "widget-refresh"
         private const val MAX_RETRIES = 3
 
-        fun enqueue(context: Context) {
+        // Anhängen: ein Signal, das während des Ladens eintrifft, darf nicht verloren gehen
+        fun enqueue(context: Context) = enqueue(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+
+        /** Nur wenn nicht schon ein Auftrag wartet: ohne Netz sollen sich keine ansammeln. */
+        fun enqueueIfIdle(context: Context) = enqueue(context, ExistingWorkPolicy.KEEP)
+
+        private fun enqueue(context: Context, policy: ExistingWorkPolicy) {
             val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
@@ -44,8 +51,7 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
                     }
                 }
                 .build()
-            // Anhängen: ein Signal, das während des Ladens eintrifft, darf nicht verloren gehen
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, request)
         }
     }
 }
